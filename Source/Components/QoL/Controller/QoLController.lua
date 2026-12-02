@@ -39,6 +39,10 @@ local DEFAULT_SETTINGS = {
 		-- Opt-in: compact flight-master list (replaces parchment map).
 		enabled = false,
 	},
+	zoneQuests = {
+		-- Opt-in: auto HUD-track + map-pin quests for the current zone.
+		enabled = false,
+	},
 	actionOnDown = {
 		-- Opt-in: cast normal hotbar abilities on button down.
 		enabled = false,
@@ -66,6 +70,7 @@ local FEATURE_LABELS = {
 	autoSellTrash = L"AutoSellTrash",
 	battleFatigueHeal = L"BattleFatigueHeal",
 	travel = L"Travel",
+	zoneQuests = L"Zone Quests",
 	altTracker = L"AltTracker",
 	actionOnDown = L"Action on down",
 	oneClickGtAoe = L"One-click ground target",
@@ -78,6 +83,7 @@ local m_lastFeatureState = {
 	autoSellTrash = nil,
 	battleFatigueHeal = nil,
 	travel = nil,
+	zoneQuests = nil,
 	altTracker = nil,
 	actionOnDown = nil,
 	oneClickGtAoe = nil,
@@ -107,6 +113,7 @@ local function seedFeatureState(settings)
 	m_lastFeatureState.autoSellTrash = settings.autoSellTrash.enabled == true
 	m_lastFeatureState.battleFatigueHeal = settings.battleFatigueHeal.enabled == true
 	m_lastFeatureState.travel = settings.travel.enabled == true
+	m_lastFeatureState.zoneQuests = settings.zoneQuests.enabled == true
 	m_lastFeatureState.altTracker = settings.altTracker.enabled == true
 	m_lastFeatureState.actionOnDown = settings.actionOnDown.enabled == true
 	m_lastFeatureState.oneClickGtAoe = settings.oneClickGtAoe.enabled == true
@@ -169,6 +176,7 @@ local function NeedsDriver()
 	return s.redAlert.enabled == true
 		or s.autoSurrender.enabled == true
 		or s.altTracker.enabled == true
+		or s.zoneQuests.enabled == true
 end
 
 function QoL.SyncSubFeatures(announceChanges)
@@ -179,6 +187,7 @@ function QoL.SyncSubFeatures(announceChanges)
 	local AST = CustomUI.QoL.AutoSellTrash
 	local BF = CustomUI.QoL.BattleFatigueHeal
 	local TR = CustomUI.QoL.Travel
+	local ZQ = CustomUI.QoL.ZoneQuests
 	local ALT = CustomUI.QoL.AltTracker
 	local BCS = CustomUI.QoL.ButtonClickSound
 	local ACT = CustomUI.QoL.ActionButtons
@@ -243,6 +252,17 @@ function QoL.SyncSubFeatures(announceChanges)
 		end
 	end
 
+	if ZQ then
+		if s.zoneQuests.enabled then
+			ZQ.Enable()
+		else
+			ZQ.Disable()
+		end
+		if announceChanges == true then
+			announceFeatureStateIfChanged("zoneQuests", s.zoneQuests.enabled == true)
+		end
+	end
+
 	if ALT then
 		if s.altTracker.enabled then
 			ALT.Enable()
@@ -284,6 +304,9 @@ function QoL.OnUpdate(timePassed)
 	if CustomUI.QoL.AltTracker then
 		CustomUI.QoL.AltTracker.OnUpdate(timePassed)
 	end
+	if CustomUI.QoL.ZoneQuests and type(CustomUI.QoL.ZoneQuests.OnUpdate) == "function" then
+		CustomUI.QoL.ZoneQuests.OnUpdate(timePassed)
+	end
 end
 
 function QoL.OnSettingsChanged()
@@ -298,6 +321,7 @@ function QoL.InitializeSubModules()
 	if CustomUI.QoL.AutoSellTrash then CustomUI.QoL.AutoSellTrash.Initialize() end
 	if CustomUI.QoL.BattleFatigueHeal then CustomUI.QoL.BattleFatigueHeal.Initialize() end
 	if CustomUI.QoL.Travel then CustomUI.QoL.Travel.Initialize() end
+	if CustomUI.QoL.ZoneQuests then CustomUI.QoL.ZoneQuests.Initialize() end
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Initialize() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Initialize() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Initialize() end
@@ -321,6 +345,7 @@ function QoL.DisableSubModules()
 	if CustomUI.QoL.AutoSellTrash then CustomUI.QoL.AutoSellTrash.Disable() end
 	if CustomUI.QoL.BattleFatigueHeal then CustomUI.QoL.BattleFatigueHeal.Disable() end
 	if CustomUI.QoL.Travel then CustomUI.QoL.Travel.Disable() end
+	if CustomUI.QoL.ZoneQuests then CustomUI.QoL.ZoneQuests.Disable() end
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Disable() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Disable() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Disable() end
@@ -330,6 +355,7 @@ function QoL.DisableSubModules()
 	m_lastFeatureState.autoSellTrash = false
 	m_lastFeatureState.battleFatigueHeal = false
 	m_lastFeatureState.travel = false
+	m_lastFeatureState.zoneQuests = false
 	m_lastFeatureState.altTracker = false
 	m_lastFeatureState.actionOnDown = false
 	m_lastFeatureState.oneClickGtAoe = false
@@ -343,6 +369,7 @@ function QoL.ShutdownSubModules()
 	if CustomUI.QoL.AutoSellTrash then CustomUI.QoL.AutoSellTrash.Shutdown() end
 	if CustomUI.QoL.BattleFatigueHeal then CustomUI.QoL.BattleFatigueHeal.Shutdown() end
 	if CustomUI.QoL.Travel then CustomUI.QoL.Travel.Shutdown() end
+	if CustomUI.QoL.ZoneQuests then CustomUI.QoL.ZoneQuests.Shutdown() end
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Shutdown() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Shutdown() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Shutdown() end

@@ -206,6 +206,6 @@ function Lookup.Request(unitId, entityId, rawName, callback)
                 entry.callback(n, entry.meta)
             end
         end
-    end)
+    end, { consumer = "CustomUI" })
     return true
 end

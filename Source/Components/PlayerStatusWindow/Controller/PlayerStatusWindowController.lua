@@ -80,6 +80,8 @@ local function RegisterHandlers()
     WindowRegisterEventHandler(w, e.PLAYER_START_RVR_FLAG_TIMER,        "CustomUI.PlayerStatusWindow.OnStartRvRFlagTimer")
     WindowRegisterEventHandler(w, e.PLAYER_RVR_FLAG_UPDATED,            "CustomUI.PlayerStatusWindow.OnRvRFlagUpdated")
     WindowRegisterEventHandler(w, e.PLAYER_CAREER_RANK_UPDATED,         "CustomUI.PlayerStatusWindow.UpdateCareerRank")
+    WindowRegisterEventHandler(w, e.PLAYER_EXP_UPDATED,                 "CustomUI.PlayerStatusWindow.OnSessionXpUpdated")
+    WindowRegisterEventHandler(w, e.PLAYER_RENOWN_UPDATED,              "CustomUI.PlayerStatusWindow.OnSessionRenownUpdated")
     WindowRegisterEventHandler(w, e.PLAYER_RENOWN_RANK_UPDATED,         "CustomUI.PlayerStatusWindow.UpdateRenownRank")
     WindowRegisterEventHandler(w, e.PLAYER_CAREER_CATEGORY_UPDATED,     "CustomUI.PlayerStatusWindow.UpdateAdvancementNag")
     WindowRegisterEventHandler(w, e.PLAYER_ADVANCE_ALERT,               "CustomUI.PlayerStatusWindow.UpdateAdvancementNag")
@@ -116,6 +118,8 @@ local function UnregisterHandlers()
     WindowUnregisterEventHandler(w, e.PLAYER_START_RVR_FLAG_TIMER)
     WindowUnregisterEventHandler(w, e.PLAYER_RVR_FLAG_UPDATED)
     WindowUnregisterEventHandler(w, e.PLAYER_CAREER_RANK_UPDATED)
+    WindowUnregisterEventHandler(w, e.PLAYER_EXP_UPDATED)
+    WindowUnregisterEventHandler(w, e.PLAYER_RENOWN_UPDATED)
     WindowUnregisterEventHandler(w, e.PLAYER_RENOWN_RANK_UPDATED)
     WindowUnregisterEventHandler(w, e.PLAYER_CAREER_CATEGORY_UPDATED)
     WindowUnregisterEventHandler(w, e.PLAYER_ADVANCE_ALERT)
@@ -683,9 +687,23 @@ function CustomUI.PlayerStatusWindow.UpdatePetHealthBadge()
     if pct < 0 then pct = 0 end
     if pct > 100 then pct = 100 end
 
-    local color = (DefaultColor and DefaultColor.HEALTH_TEXT_FULL)
-        or (DefaultColor and DefaultColor.GREEN)
-        or { r = 20, g = 220, b = 20 }
+    -- 100% green; 67–99% yellow; 34–66% orange; ≤33% red.
+    local color
+    if pct >= 100 then
+        color = (DefaultColor and DefaultColor.HEALTH_TEXT_FULL)
+            or (DefaultColor and DefaultColor.GREEN)
+            or { r = 112, g = 233, b = 31 }
+    elseif pct >= 67 then
+        color = (DefaultColor and DefaultColor.HEALTH_TEXT_NOT_FULL)
+            or { r = 226, g = 209, b = 18 }
+    elseif pct >= 34 then
+        color = (DefaultColor and DefaultColor.ORANGE)
+            or { r = 255, g = 140, b = 0 }
+    else
+        color = (DefaultColor and DefaultColor.HEALTH_TEXT_DEAD)
+            or (DefaultColor and DefaultColor.RED)
+            or { r = 253, g = 54, b = 50 }
+    end
 
     LayoutPetHealthBadge()
     local Badge = CustomUI.PortraitCareerBadge
@@ -710,7 +728,24 @@ local function SetRenownRankShowing(showing)
     WindowSetShowing( c_RENOWN_RANK_TEXT_WINDOW, showing )
 end
 
+function CustomUI.PlayerStatusWindow.OnSessionXpUpdated()
+    if type(CustomUI.ProgressSessionStats) == "table" and type(CustomUI.ProgressSessionStats.OnXpUpdated) == "function" then
+        CustomUI.ProgressSessionStats.OnXpUpdated()
+    end
+end
+
+function CustomUI.PlayerStatusWindow.OnSessionRenownUpdated()
+    if type(CustomUI.ProgressSessionStats) == "table" and type(CustomUI.ProgressSessionStats.OnRenownUpdated) == "function" then
+        CustomUI.ProgressSessionStats.OnRenownUpdated()
+    end
+    -- Rank-up path already refreshes the badge via PLAYER_RENOWN_RANK_UPDATED;
+    -- bar fills alone do not need a full renown badge redraw.
+end
+
 function CustomUI.PlayerStatusWindow.UpdateRenownRank()
+    if type(CustomUI.ProgressSessionStats) == "table" and type(CustomUI.ProgressSessionStats.OnRenownUpdated) == "function" then
+        CustomUI.ProgressSessionStats.OnRenownUpdated()
+    end
     if not CustomUI.PlayerStatusWindow.IsBadgeEnabled("renown") then
         SetRenownRankShowing(false)
         LayoutPlayerStatusLeaderCrowns()
@@ -841,6 +876,8 @@ function CustomUI.PlayerStatusWindow.OnRButtonUpInfluenceBadge()
 end
 
 function CustomUI.PlayerStatusWindow.UpdatePlayerLevel()
+    -- Seed session XP tracker on rank changes (bar reset) as well as EXP updates.
+    CustomUI.PlayerStatusWindow.OnSessionXpUpdated()
     if not CustomUI.PlayerStatusWindow.IsBadgeEnabled("rank") then
         WindowSetShowing( "CustomUIPlayerStatusWindowLevelBackground", false )
         WindowSetShowing( "CustomUIPlayerStatusWindowLevelText", false )
@@ -1090,6 +1127,9 @@ local PlayerStatusWindowComponent = {
 
 function PlayerStatusWindowComponent:Enable()
     RegisterHandlers()
+    if type(CustomUI.ProgressSessionStats) == "table" and type(CustomUI.ProgressSessionStats.Arm) == "function" then
+        CustomUI.ProgressSessionStats.Arm()
+    end
     local Track = CustomUI.PortraitInfluenceTrack
     if type(Track) == "table" then
         if type(Track.Initialize) == "function" then
@@ -1142,6 +1182,9 @@ function PlayerStatusWindowComponent:Enable()
 end
 
 function PlayerStatusWindowComponent:Disable()
+    if type(CustomUI.ProgressSessionStats) == "table" and type(CustomUI.ProgressSessionStats.Disarm) == "function" then
+        CustomUI.ProgressSessionStats.Disarm()
+    end
     local Track = CustomUI.PortraitInfluenceTrack
     if type(Track) == "table" then
         if type(Track.RemoveRefreshListener) == "function" then

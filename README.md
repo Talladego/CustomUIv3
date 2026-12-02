@@ -2,7 +2,12 @@
 
 CustomUI is a modular Return of Reckoning addon that replaces and enhances stock UI components behind a single settings surface and slash-command workflow.
 
-**Version:** CustomUI `1.4.25` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+**Version:** CustomUI `1.4.26` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+
+**1.4.26**
+
+- Zone Quests auto HUD-tracks and map-pins quests for your current zone. Opt-in under /cui, QoL; only clears tracks/pins it set.
+- Rank and Renown badge tooltips show session XP/RP gained and per-hour rates.
 
 **1.4.25**
 
@@ -73,7 +78,7 @@ Optional: enable **LibPerf** for frametime hitch breadcrumbs (`/libperf CustomUI
 | `SCT` | `easystem_eventtext` combat/point-gain floating text | ✅ Complete, `DefaultEnabled = false` |
 | `KillTracker` | — (RvR Order/Destruction kill feed) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **Kills** tab |
 | `SmartAssist` | — (scenario + party/warband `/assist` macro by KillDamage → Deathblows → Total Damage) | ✅ Implemented; `/cui` → **Assist** tab — enable creates macro, disable removes it from bars; party/warband uses GRP_STATS (own cache, not RoRGroupScoreboard) |
-| `QoL` | — (RedAlert, AutoSurrender, RezzAccept, AutoSellTrash, BattleFatigueHeal, Travel, AltTracker, mute button click sound, cast on button down, one-click ground targets) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **QoL** tab |
+| `QoL` | — (RedAlert, AutoSurrender, RezzAccept, AutoSellTrash, BattleFatigueHeal, Travel, Zone Quests, AltTracker, mute button click sound, cast on button down, one-click ground targets) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **QoL** tab |
 | `AutoFPS` | — (dynamic FPS / graphics helpers) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **AutoFPS** tab |
 | `MacroWindow` | `EA_Window_Macro` | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **QoL** tab — larger movable editor, paged icons (~25k, scanned across frames), Delete clears via `SetMacroData`; disable `bigger_macrowindow` / `MacroIcons` while enabled |
 
@@ -81,7 +86,7 @@ All registered components default to **disabled** except `GroupIcons`, which cur
 
 ### PlayerStatus portrait badges
 
-Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required).
+Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required). Rank and Renown badge tooltips also show session XP/RP gained and per-hour rates (`ProgressSessionStats.lua`, RAM-only for the UI session).
 
 ### TargetWindow / GroupWindow renown badge
 
@@ -103,6 +108,10 @@ Scenario auto-surrender: server rejects votes on a **lead or tie** (“winning�
 ### QoL (Travel)
 
 Compact flight-master destination list with pairing tabs (GvD / EvC / HEvDE / LotD), contested coloring, and cost. Opt-in under `/cui` → **QoL** → Travel; replaces the stock parchment map while enabled. Disable the standalone **TravelAddon** addon to avoid a double hook. Slash: `/cuitravel`.
+
+### QoL (Zone Quests)
+
+When enabled, quests whose `zones[]` include the player's current zone are map-pinned and HUD-tracked (incomplete first; stock 10-track cap). Manual tracks/pins are left alone; disabling only clears ids this feature set. Opt-in under `/cui` → **QoL** → Zone Quests.
 
 ### KillTracker (RvR kill feed)
 
@@ -277,6 +286,7 @@ CustomUI/
 			Shared.xml
 			PortraitCareerBadge.lua          ← shared portrait badge layout
 			PortraitInfluenceTrack.lua       ← influence badge track / tooltip / claim cache
+			ProgressSessionStats.lua         ← session + per-hour XP/RP for Rank/Renown tips
 			StockProgressBars.lua            ← hide stock XP/RP/PQ influence when badges on
 			BuffTracker/
 				BuffFilterDefaults.lua
@@ -370,6 +380,7 @@ CustomUI/
 					QoLRedAlert.lua
 					QoLRezzAccept.lua
 					QoLTravel.lua
+					QoLZoneQuests.lua
 					QoLButtonClickSound.lua
 					QoLAltTracker.lua
 					QoLAltTrackerData.lua
@@ -394,6 +405,7 @@ CustomUI/
 | `Shared.xml` | **Current** | Defines `CustomUIBuffContainerTemplate`; `BuffTracker` creates slot windows from it. |
 | `Archetypes.lua` | **Current** | Shared career-to-archetype mapping and RGB helpers used by UnitFrames and GroupIcons. |
 | `PortraitCareerBadge.lua` | **Current** | Shared portrait badge layout (PlayerStatus / Group / Target). |
+| `ProgressSessionStats.lua` | **Current** | Session XP/RP gained + per-hour rates for PlayerStatus Rank / Renown badge tooltips. |
 | `PortraitInfluenceTrack.lua` | **Current** | Influence badge track (Current Area / live event), tooltip, claim cache, Select hook. |
 | `StockProgressBars.lua` | **Current** | Hides stock XP / Renown / PQ Influence bars while matching PlayerStatus badges are enabled. |
 | `BuffTracker/` (`BuffTracker.lua`, `BuffTrackerLayout.lua`, `BuffTrackerRules.lua`, `BuffTrackerGrouping.lua`, `BuffFilterDefaults.lua`, `BuffGroups.lua`, `BuffLists.lua`) | **Current** | Core buff list behavior, helper splits, and shared filter defaults for trackers used by `PlayerStatusWindow`, `TargetWindow` (via `TargetFrame`), `GroupWindow`, and `TargetHUD`. |

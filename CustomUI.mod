@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-    <UiMod name="CustomUI" version="1.4.25" date="2026-11-02">
+    <UiMod name="CustomUI" version="1.4.26" date="2026-12-02">
         <Author name="Talladego" email="" />
         <Description text="Modular Return of Reckoning UI replacement with built-in settings window (/cui), component toggles, and shared systems." />
         <VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
@@ -81,6 +81,7 @@
             <File name="Source/Shared/TargetRenownLookup.lua" />
             <File name="Source/Shared/PortraitCareerBadge.lua" />
             <File name="Source/Shared/PortraitInfluenceTrack.lua" />
+            <File name="Source/Shared/ProgressSessionStats.lua" />
             <File name="Source/Shared/StockProgressBars.lua" />
             <File name="Source/Shared/UnitFrame/TargetFrame.lua" />
             <File name="Source/Components/PlayerStatusWindow/Controller/PlayerStatusWindowController.lua" />
@@ -148,6 +149,7 @@
             <File name="Source/Components/QoL/Controller/QoLAutoSellTrash.lua" />
             <File name="Source/Components/QoL/Controller/QoLBattleFatigueHeal.lua" />
             <File name="Source/Components/QoL/Controller/QoLTravel.lua" />
+            <File name="Source/Components/QoL/Controller/QoLZoneQuests.lua" />
             <File name="Source/Components/QoL/Controller/QoLRedAlert.lua" />
             <File name="Source/Components/QoL/Controller/QoLAutoSurrender.lua" />
             <File name="Source/Components/QoL/Controller/QoLActionButtons.lua" />

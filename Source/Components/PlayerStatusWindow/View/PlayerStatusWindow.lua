@@ -92,6 +92,14 @@ function CustomUI.PlayerStatusWindow.MouseOverLevel()
     Tooltips.SetTooltipColorDef( line, 1, Tooltips.COLOR_HEADING )
     line = line + 1
 
+    if maxPoints ~= 0 then
+        local Stats = CustomUI.ProgressSessionStats
+        if type(Stats) == "table" and type(Stats.GetXpRates) == "function" and type(Stats.AppendTooltipLines) == "function" then
+            local sessionGained, perHour = Stats.GetXpRates()
+            line = Stats.AppendTooltipLines(line, sessionGained, perHour)
+        end
+    end
+
     local careerLevel = tonumber(p.level) or 0
     local battleLevel = tonumber(p.battleLevel) or careerLevel
     if careerLevel ~= battleLevel then
@@ -157,6 +165,13 @@ function CustomUI.PlayerStatusWindow.MouseOverRenownRank()
     end
     Tooltips.SetTooltipText( line, 1, renownLine )
     Tooltips.SetTooltipColorDef( line, 1, Tooltips.COLOR_HEADING )
+    line = line + 1
+
+    local Stats = CustomUI.ProgressSessionStats
+    if type(Stats) == "table" and type(Stats.GetRpRates) == "function" and type(Stats.AppendTooltipLines) == "function" then
+        local sessionGained, perHour = Stats.GetRpRates()
+        line = Stats.AppendTooltipLines(line, sessionGained, perHour)
+    end
 
     Tooltips.Finalize()
     Tooltips.AnchorTooltip( CustomUI.PlayerStatusWindow.TOOLTIP_ANCHOR )

@@ -140,6 +140,12 @@ function CustomUISettingsWindowTabQoL.Initialize()
         c .. "TravelInfo",
         L"Compact flight-master destination list (pairing tabs). Disable the standalone TravelAddon addon while enabled. /cuitravel"
     )
+    LabelSetText(c .. "ZoneQuestsTitle", L"Zone Quests")
+    LabelSetText(c .. "ZoneQuestsEnabledLabel", L"Enabled")
+    LabelSetText(
+        c .. "ZoneQuestsInfo",
+        L"Auto HUD-track and map-pin quests for your current zone. Only clears tracks/pins it set; manual ones stay."
+    )
     LabelSetText(c .. "AltTrackerTitle", L"Alt Tracker")
     LabelSetText(c .. "AltTrackerEnabledLabel", L"Enabled")
     LabelSetText(c .. "AltTrackerTrackGoldLabel", L"Track gold (backpack hover)")
@@ -185,6 +191,7 @@ function CustomUISettingsWindowTabQoL.UpdateSettings()
     ButtonSetPressedFlag(c .. "AutoSellTrashEnabledButton", s.autoSellTrash.enabled == true)
     ButtonSetPressedFlag(c .. "BattleFatigueHealEnabledButton", s.battleFatigueHeal.enabled == true)
     ButtonSetPressedFlag(c .. "TravelEnabledButton", s.travel.enabled == true)
+    ButtonSetPressedFlag(c .. "ZoneQuestsEnabledButton", s.zoneQuests.enabled == true)
     ButtonSetPressedFlag(c .. "AltTrackerEnabledButton", s.altTracker.enabled == true)
     ButtonSetPressedFlag(c .. "AltTrackerTrackGoldButton", s.altTracker.trackGold == true)
     ButtonSetPressedFlag(c .. "AltTrackerIncludeBankButton", s.altTracker.includeBank == true)
@@ -219,6 +226,8 @@ function CustomUISettingsWindowTabQoL.ApplyCurrent()
     s.battleFatigueHeal.enabled = ButtonGetPressedFlag(c .. "BattleFatigueHealEnabledButton") == true
     s.travel = s.travel or {}
     s.travel.enabled = ButtonGetPressedFlag(c .. "TravelEnabledButton") == true
+    s.zoneQuests = s.zoneQuests or {}
+    s.zoneQuests.enabled = ButtonGetPressedFlag(c .. "ZoneQuestsEnabledButton") == true
     s.altTracker.enabled = ButtonGetPressedFlag(c .. "AltTrackerEnabledButton") == true
     s.altTracker.trackGold = ButtonGetPressedFlag(c .. "AltTrackerTrackGoldButton") == true
     s.altTracker.includeBank = ButtonGetPressedFlag(c .. "AltTrackerIncludeBankButton") == true
@@ -274,6 +283,10 @@ function CustomUISettingsWindowTabQoL.OnToggleBattleFatigueHealEnabled()
 end
 
 function CustomUISettingsWindowTabQoL.OnToggleTravelEnabled()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleZoneQuestsEnabled()
     EA_LabelCheckButton.Toggle()
 end
 

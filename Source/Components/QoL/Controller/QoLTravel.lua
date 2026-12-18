@@ -21,11 +21,16 @@ local WINDOW_WIDTH = 420
 local LIST_WIDTH = 380
 local HEADER_HEIGHT = 118
 local BOTTOM_PAD = 18
-local VISIBLE_ROWS = 10
+local VISIBLE_ROWS = 16
+local NAME_LEFT = 10
+local NAME_WIDTH_DEST = 230
+local NAME_WIDTH_SEP = 360
+local CROWN_GAP = 4
 
 local COLOR_DEFAULT = { r = 235, g = 235, b = 200 }
 local COLOR_ORDER = { r = 107, g = 191, b = 255 }
 local COLOR_DESTRO = { r = 255, g = 105, b = 105 }
+local COLOR_SEPARATOR = { r = 200, g = 170, b = 100 }
 
 local CAPITAL_ZONES = {
 	[61] = true,  -- Karak Eight Peaks
@@ -33,6 +38,60 @@ local CAPITAL_ZONES = {
 	[161] = true, -- Inevitable City
 	[162] = true, -- Altdorf
 }
+
+local function TierLabel(tier)
+	if tier == 100 then
+		return L"Capitals"
+	end
+	if type(tier) == "number" and tier >= 1 and tier <= 4 then
+		return L"Tier " .. towstring(tier)
+	end
+	return L"Other"
+end
+
+local function TextWidth(labelName)
+	if type(LabelGetTextDimensions) ~= "function" then
+		return 0
+	end
+	local w = LabelGetTextDimensions(labelName)
+	if type(w) == "number" then
+		return w
+	end
+	return 0
+end
+
+local function SetCrownAfterName(rowWindow, show)
+	local crown = rowWindow .. "Crown"
+	if type(DoesWindowExist) == "function" and not DoesWindowExist(crown) then
+		return
+	end
+	if not show then
+		WindowSetShowing(crown, false)
+		return
+	end
+	local tw = TextWidth(rowWindow .. "Name")
+	WindowClearAnchors(crown)
+	WindowAddAnchor(crown, "left", rowWindow, "left", NAME_LEFT + tw + CROWN_GAP, 0)
+	WindowSetShowing(crown, true)
+end
+
+local function LayoutNameLabel(rowWindow, isSeparator)
+	local nameWin = rowWindow .. "Name"
+	WindowClearAnchors(nameWin)
+	if isSeparator then
+		WindowSetDimensions(nameWin, NAME_WIDTH_SEP, 28)
+		WindowAddAnchor(nameWin, "center", rowWindow, "center", 0, 0)
+		if type(LabelSetTextAlign) == "function" then
+			LabelSetTextAlign(nameWin, "center")
+		end
+	else
+		WindowSetDimensions(nameWin, NAME_WIDTH_DEST, 28)
+		WindowAddAnchor(nameWin, "left", rowWindow, "left", NAME_LEFT, 0)
+		if type(LabelSetTextAlign) == "function" then
+			LabelSetTextAlign(nameWin, "leftcenter")
+		end
+	end
+end
 
 local function BuildPairings()
 	local pairings = {}
@@ -102,16 +161,168 @@ local function ZoneTier(zoneNum)
 	return 50
 end
 
-local function IsZoneContested(zoneNum)
-	local campaign = GetCampaignZoneData(zoneNum)
-	if campaign == nil then
-		return false
+-- Open RvR zones from the server SOR feed on chat channel 9 (same packets SoR
+-- reads). Standalone: own TextLog listener + local twin/fort maps — no SoR addon.
+local OPEN_TTL = 12
+local ZONE_ID_PATTERN = '"zoneId":(%d+)'
+
+-- Fortress zone ids (mirrored from RoR campaign layout; not a SoR API call).
+local FORT_ZONES = {
+	[4] = true, [10] = true,
+	[104] = true, [110] = true,
+	[204] = true, [210] = true,
+}
+
+-- Twin flight destinations that share one open front (SoR banner pairs).
+local ZONE_TWINS = {
+	[1] = {1, 7}, [2] = {2, 8}, [3] = {3, 3}, [4] = {4, 4}, [5] = {5, 5},
+	[6] = {6, 11}, [7] = {1, 7}, [8] = {2, 8}, [9] = {9, 9}, [10] = {10, 10},
+	[11] = {6, 11},
+	[100] = {100, 106}, [101] = {107, 101}, [102] = {102, 108}, [103] = {103, 103},
+	[104] = {104, 108}, [105] = {105, 105}, [106] = {100, 106}, [107] = {107, 101},
+	[108] = {102, 108}, [109] = {109, 109}, [110] = {110, 110},
+	[200] = {200, 206}, [201] = {207, 201}, [202] = {202, 208}, [203] = {203, 203},
+	[204] = {204, 204}, [205] = {205, 205}, [206] = {200, 206}, [207] = {207, 201},
+	[208] = {202, 208}, [209] = {209, 209}, [210] = {210, 210},
+}
+
+local m_openZones = {} -- zoneId -> GetGameTime() expiry
+local m_openFeedInstalled = false
+local m_openMembershipDirty = false
+local m_chatLogEventId = nil
+
+local function Now()
+	if type(GetGameTime) == "function" then
+		return tonumber(GetGameTime()) or 0
 	end
-	if campaign.isLocked then
-		return false
-	end
-	return campaign.controllingRealm == GameData.Realm.NONE
+	return 0
 end
+
+local function TouchOpenZone(zoneId, expiry)
+	if type(zoneId) ~= "number" or zoneId <= 0 then
+		return
+	end
+	if m_openZones[zoneId] == nil then
+		m_openMembershipDirty = true
+	end
+	m_openZones[zoneId] = expiry
+	local twins = ZONE_TWINS[zoneId]
+	if type(twins) == "table" then
+		for i = 1, #twins do
+			local twin = twins[i]
+			if type(twin) == "number" and twin > 0 then
+				if m_openZones[twin] == nil then
+					m_openMembershipDirty = true
+				end
+				m_openZones[twin] = expiry
+			end
+		end
+	end
+end
+
+local function PruneOpenZones(now)
+	now = now or Now()
+	for zoneId, expiry in pairs(m_openZones) do
+		if type(expiry) ~= "number" or expiry <= now then
+			m_openZones[zoneId] = nil
+			m_openMembershipDirty = true
+		end
+	end
+end
+
+local function MaybeRefreshForOpenChange()
+	if not m_openMembershipDirty then
+		return
+	end
+	m_openMembershipDirty = false
+	if m_openedByFlightMaster and m_enabled then
+		Travel.RefreshList()
+	end
+end
+
+local function NoteOpenPacket(text)
+	if type(text) ~= "string" then
+		return
+	end
+	if string.sub(text, 1, 10) == "SOR_STATUS" then
+		local zoneId = tonumber(string.match(text, ZONE_ID_PATTERN))
+		if zoneId == nil or FORT_ZONES[zoneId] then
+			return
+		end
+		TouchOpenZone(zoneId, Now() + OPEN_TTL)
+		MaybeRefreshForOpenChange()
+		return
+	end
+	if string.sub(text, 1, 5) == "SOR_F" then
+		local zoneId = tonumber(string.match(text, ZONE_ID_PATTERN))
+		if zoneId == nil then
+			return
+		end
+		TouchOpenZone(zoneId, Now() + OPEN_TTL)
+		MaybeRefreshForOpenChange()
+	end
+end
+
+function Travel.OnOpenZoneChat(updateType, filterType)
+	if not m_enabled then
+		return
+	end
+	local filters = SystemData and SystemData.ChatLogFilters
+	local channel9 = filters and filters.CHANNEL_9
+	if channel9 == nil or filterType ~= channel9 then
+		return
+	end
+	if updateType ~= SystemData.TextLogUpdate.ADDED then
+		return
+	end
+	if type(TextLogGetNumEntries) ~= "function" or type(TextLogGetEntry) ~= "function" then
+		return
+	end
+	local _, _, text = TextLogGetEntry("Chat", TextLogGetNumEntries("Chat") - 1)
+	NoteOpenPacket(tostring(text))
+end
+
+local function InstallOpenZoneFeed()
+	if m_openFeedInstalled then
+		return
+	end
+	if type(TextLogGetUpdateEventId) ~= "function" or type(RegisterEventHandler) ~= "function" then
+		return
+	end
+	m_chatLogEventId = TextLogGetUpdateEventId("Chat")
+	if m_chatLogEventId == nil then
+		return
+	end
+	RegisterEventHandler(m_chatLogEventId, "CustomUI.QoL.Travel.OnOpenZoneChat")
+	m_openFeedInstalled = true
+end
+
+local function RemoveOpenZoneFeed()
+	if not m_openFeedInstalled then
+		return
+	end
+	if m_chatLogEventId ~= nil and type(UnregisterEventHandler) == "function" then
+		UnregisterEventHandler(m_chatLogEventId, "CustomUI.QoL.Travel.OnOpenZoneChat")
+	end
+	m_openFeedInstalled = false
+	m_chatLogEventId = nil
+	for zoneId in pairs(m_openZones) do
+		m_openZones[zoneId] = nil
+	end
+	m_openMembershipDirty = false
+end
+
+-- Contested color = zone currently open on the live SOR feed.
+local function IsZoneContested(zoneNum)
+	if type(zoneNum) ~= "number" then
+		return false
+	end
+	InstallOpenZoneFeed()
+	PruneOpenZones()
+	local expiry = m_openZones[zoneNum]
+	return type(expiry) == "number" and expiry > Now()
+end
+
 
 local function EnsureWindow()
 	if type(DoesWindowExist) ~= "function" or type(CreateWindow) ~= "function" then
@@ -352,6 +563,9 @@ function Travel.RefreshList()
 		return
 	end
 	SeedUiChrome()
+	InstallOpenZoneFeed()
+	PruneOpenZones()
+	m_openMembershipDirty = false
 
 	for index in pairs(CustomUIQoLTravelListData) do
 		CustomUIQoLTravelListData[index] = nil
@@ -385,14 +599,38 @@ function Travel.RefreshList()
 		end
 	end
 
+	-- Capitals (tier 100) first, then highest campaign tier down to lowest.
 	table.sort(Travel.listOrder, function(a, b)
 		local left = CustomUIQoLTravelListData[a]
 		local right = CustomUIQoLTravelListData[b]
 		if left.tier ~= right.tier then
-			return left.tier < right.tier
+			return left.tier > right.tier
 		end
 		return left.zoneNum < right.zoneNum
 	end)
+
+	-- Insert Tier / Capitals header rows between destination groups.
+	local destOrder = Travel.listOrder
+	local withSeparators = {}
+	local lastTier = nil
+	local sepCount = 0
+	for _, dataIndex in ipairs(destOrder) do
+		local entry = CustomUIQoLTravelListData[dataIndex]
+		if entry ~= nil and lastTier ~= entry.tier then
+			sepCount = sepCount + 1
+			local sepIndex = count + sepCount
+			CustomUIQoLTravelListData[sepIndex] = {
+				isSeparator = true,
+				tier = entry.tier,
+				name = TierLabel(entry.tier),
+				zoneAvailable = false,
+			}
+			table.insert(withSeparators, sepIndex)
+			lastTier = entry.tier
+		end
+		table.insert(withSeparators, dataIndex)
+	end
+	Travel.listOrder = withSeparators
 
 	if count == 0 then
 		LabelSetText(c_WINDOW .. "Status", L"No destinations for this pairing.")
@@ -400,8 +638,12 @@ function Travel.RefreshList()
 		LabelSetText(c_WINDOW .. "Status", towstring(count) .. L" destinations")
 	end
 
-	Travel.FitWindowToRows(count)
+	Travel.FitWindowToRows(#Travel.listOrder)
 	ListBoxSetDisplayOrder(c_WINDOW .. "List", Travel.listOrder)
+end
+
+local function RowChrome(rowWindow)
+	return rowWindow .. "Chrome"
 end
 
 function Travel.PopulateList()
@@ -413,25 +655,50 @@ function Travel.PopulateList()
 
 	for rowIndex, dataIndex in ipairs(indices) do
 		local rowWindow = c_WINDOW .. "ListRow" .. rowIndex
+		local chrome = RowChrome(rowWindow)
 		local entry = CustomUIQoLTravelListData[dataIndex]
 		if entry ~= nil then
-			ButtonSetText(rowWindow, L"")
-			LabelSetText(rowWindow .. "Name", entry.name)
-			MoneyFrame.FormatMoney(rowWindow .. "Cost", entry.cost, MoneyFrame.HIDE_EMPTY_WINDOWS)
+			if DoesWindowExist(chrome) then
+				ButtonSetText(chrome, L"")
+			end
 
-			local color = COLOR_DEFAULT
-			if entry.isContested then
-				if GameData.Player.realm == GameData.Realm.ORDER then
-					color = COLOR_ORDER
-				elseif GameData.Player.realm == GameData.Realm.DESTRUCTION then
-					color = COLOR_DESTRO
+			if entry.isSeparator then
+				-- Plain header: no ListSort button chrome or hover.
+				if DoesWindowExist(chrome) then
+					WindowSetShowing(chrome, false)
+					ButtonSetDisabledFlag(chrome, true)
+				end
+				LayoutNameLabel(rowWindow, true)
+				LabelSetText(rowWindow .. "Name", entry.name)
+				LabelSetTextColor(rowWindow .. "Name", COLOR_SEPARATOR.r, COLOR_SEPARATOR.g, COLOR_SEPARATOR.b)
+				WindowSetShowing(rowWindow .. "Cost", false)
+				SetCrownAfterName(rowWindow, false)
+			else
+				if DoesWindowExist(chrome) then
+					WindowSetShowing(chrome, true)
+				end
+				LayoutNameLabel(rowWindow, false)
+				LabelSetText(rowWindow .. "Name", entry.name)
+				WindowSetShowing(rowWindow .. "Cost", true)
+				MoneyFrame.FormatMoney(rowWindow .. "Cost", entry.cost, MoneyFrame.HIDE_EMPTY_WINDOWS)
+
+				local color = COLOR_DEFAULT
+				if entry.isContested then
+					if GameData.Player.realm == GameData.Realm.ORDER then
+						color = COLOR_ORDER
+					elseif GameData.Player.realm == GameData.Realm.DESTRUCTION then
+						color = COLOR_DESTRO
+					end
+				end
+				LabelSetTextColor(rowWindow .. "Name", color.r, color.g, color.b)
+				SetCrownAfterName(rowWindow, entry.isCapital == true)
+
+				local here = (entry.zoneNum == GameData.Player.zone)
+				local disabled = (not entry.zoneAvailable) or here
+				if DoesWindowExist(chrome) then
+					ButtonSetDisabledFlag(chrome, disabled)
 				end
 			end
-			LabelSetTextColor(rowWindow .. "Name", color.r, color.g, color.b)
-
-			local here = (entry.zoneNum == GameData.Player.zone)
-			local disabled = (not entry.zoneAvailable) or here
-			ButtonSetDisabledFlag(rowWindow, disabled)
 		end
 	end
 end
@@ -440,15 +707,23 @@ function Travel.OnDestinationClick()
 	if not m_enabled or not m_openedByFlightMaster then
 		return
 	end
-	local rowWindow = SystemData.ActiveWindow.name
-	if ButtonGetDisabledFlag(rowWindow) then
+	local active = SystemData.ActiveWindow.name
+	local chrome = active
+	local rowWindow = active
+	-- Click lands on Chrome; ListBox row id lives on the parent Window.
+	if type(WindowGetParent) == "function" and string.find(active, "Chrome", 1, true) then
+		rowWindow = WindowGetParent(active)
+	else
+		chrome = RowChrome(active)
+	end
+	if DoesWindowExist(chrome) and ButtonGetDisabledFlag(chrome) then
 		return
 	end
 
 	local rowIndex = WindowGetId(rowWindow)
 	local dataIndex = ListBoxGetDataIndex(c_WINDOW .. "List", rowIndex)
 	local entry = CustomUIQoLTravelListData[dataIndex]
-	if entry == nil or not entry.zoneAvailable then
+	if entry == nil or entry.isSeparator or not entry.zoneAvailable then
 		return
 	end
 
@@ -476,6 +751,7 @@ function Travel.Enable()
 	SeedUiChrome()
 	Travel.UpdateTabs()
 	InstallFlightMasterHook()
+	InstallOpenZoneFeed()
 	RegisterEvents()
 	RegisterSlash()
 end
@@ -485,6 +761,7 @@ function Travel.Disable()
 	m_openedByFlightMaster = false
 	Travel.Hide()
 	RestoreFlightMasterHook()
+	RemoveOpenZoneFeed()
 	UnregisterEvents()
 	UnregisterSlash()
 end

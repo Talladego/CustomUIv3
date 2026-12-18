@@ -123,21 +123,14 @@
                                 </Anchor>
                             </Anchors>
                         </Button>
-                        <Button name="$parentAutoFPS" inherits="CustomUI_Templates_SettingsWindowTabButton" id="9">
+                        <Button name="$parentQoL" inherits="CustomUI_Templates_SettingsWindowTabButton" id="9">
                             <Anchors>
                                 <Anchor point="right" relativePoint="left" relativeTo="$parentKillTracker">
                                     <AbsPoint x="0" y="0" />
                                 </Anchor>
                             </Anchors>
                         </Button>
-                        <Button name="$parentQoL" inherits="CustomUI_Templates_SettingsWindowTabButton" id="10">
-                            <Anchors>
-                                <Anchor point="right" relativePoint="left" relativeTo="$parentAutoFPS">
-                                    <AbsPoint x="0" y="0" />
-                                </Anchor>
-                            </Anchors>
-                        </Button>
-                        <Button name="$parentSmartAssist" inherits="CustomUI_Templates_SettingsWindowTabButton" id="11">
+                        <Button name="$parentSmartAssist" inherits="CustomUI_Templates_SettingsWindowTabButton" id="10">
                             <Anchors>
                                 <Anchor point="right" relativePoint="left" relativeTo="$parentQoL">
                                     <AbsPoint x="0" y="0" />
@@ -179,7 +172,6 @@
                 <Window name ="SWTabGroupIcons" inherits ="CustomUISettingsWindowTabGroupIcons"/>  
                 <Window name ="SWTabSCT" inherits ="CustomUISettingsWindowTabSCT"/>
                 <Window name ="SWTabKillTracker" inherits ="CustomUISettingsWindowTabKillTracker"/>
-                <Window name ="SWTabAutoFPS" inherits ="CustomUISettingsWindowTabAutoFPS"/>
                 <Window name ="SWTabQoL" inherits ="CustomUISettingsWindowTabQoL"/>
                 <Window name ="SWTabSmartAssist" inherits ="CustomUISettingsWindowTabSmartAssist"/>
                 

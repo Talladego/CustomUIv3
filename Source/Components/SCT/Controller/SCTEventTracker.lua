@@ -173,7 +173,16 @@ function CustomUI.SCT.EventTracker:Update(elapsedTime)
 
                 local frame = CustomUI.SCT.EventEntry:Create(newName, self.m_Anchor, animData)
                 if frame then
-                    frame:SetupText(self.m_TargetObject, eventData.amount, eventData.type, eventData.abilityId)
+                    -- Orphan outgoing chat floats attach to the player but must use outgoing colors.
+                    local colorTarget = self.m_TargetObject
+                    if self.m_OffsetPreviewCategory == "outgoing" then
+                        colorTarget = 0
+                    elseif self.m_OffsetPreviewCategory == "incoming"
+                        and type(GameData) == "table" and GameData.Player
+                    then
+                        colorTarget = GameData.Player.worldObjNum
+                    end
+                    frame:SetupText(colorTarget, eventData.amount, eventData.type, eventData.abilityId)
                     WindowSetShowing(frame:GetName(), true)
                     WindowStartAlphaAnimation(frame:GetName(), Window.AnimationType.EASE_OUT,
                         1, 0, animData.fadeDuration, false, animData.fadeDelay, 0)

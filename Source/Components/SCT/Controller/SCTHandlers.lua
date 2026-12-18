@@ -4,7 +4,7 @@
 -- Rendering/animation delegates to SCTEventTracker / SCTEventEntry / SCTAbilityIconResolver.
 --
 -- Load order: SCTSettings → SCTAnim → SCTOverrides → SCTAbilityIconResolver
---   → SCTEventEntry → SCTEventTracker → this file → SCTController → SCT.xml
+--   → SCTEventEntry → SCTEventTracker → SCTCombatSync → this file → SCTCombatChat → SCTController → SCT.xml
 ----------------------------------------------------------------
 if not CustomUI.SCT then CustomUI.SCT = {} end
 
@@ -129,10 +129,16 @@ function CustomUI.SCT.InstallHandlers()
     end
     CustomUI.SCT._engineHandlerRowsCache = rows
     CustomUI.SCT._handlersInstalled = true
+    if CustomUI.SCT.CombatChat and type(CustomUI.SCT.CombatChat.Install) == "function" then
+        CustomUI.SCT.CombatChat.Install()
+    end
 end
 
 function CustomUI.SCT.RestoreHandlers()
     if not CustomUI.SCT._handlersInstalled then return end
+    if CustomUI.SCT.CombatChat and type(CustomUI.SCT.CombatChat.Uninstall) == "function" then
+        CustomUI.SCT.CombatChat.Uninstall()
+    end
     local rows = CustomUI.SCT._engineHandlerRowsCache or sctEngineHandlers()
     if rows then
         for _, row in ipairs(rows) do
@@ -294,29 +300,35 @@ end
 -- Six engine handlers
 ----------------------------------------------------------------
 
-function CustomUI.SCT.OnCombatEvent(hitTargetObjectNumber, hitAmount, textType, abilityId)
-    -- RoR WORLD_OBJ_COMBAT_EVENT payload for hit/crit lines: signed numeric amount —
-    -- positive = heal, negative = damage. Missing/non-numeric amounts have nothing to show (ignore).
-    -- Block/parry/evade/etc. use separate combat event types, not ambiguous amounts here.
-    local isIncoming = (hitTargetObjectNumber == GameData.Player.worldObjNum)
+--- Shared combat float dispatch (WORLD_OBJ + chat gap-fill).
+--- opts: forceOutgoing, storageKey, attachWorldObjNum, anchorName, abilityName, skipRecentRecord
+function CustomUI.SCT.DispatchCombatFloat(hitTargetObjectNumber, hitAmount, textType, abilityId, opts)
+    opts = opts or {}
+    local forceOutgoing = opts.forceOutgoing == true
+    local isIncoming = (not forceOutgoing) and (hitTargetObjectNumber == GameData.Player.worldObjNum)
     if isIncoming then
-        if not CustomUI.SCT.CombatTypeIncomingEnabled(textType) then return end
+        if not CustomUI.SCT.CombatTypeIncomingEnabled(textType) then return false end
     else
-        if not CustomUI.SCT.CombatTypeOutgoingEnabled(textType) then return end
+        if not CustomUI.SCT.CombatTypeOutgoingEnabled(textType) then return false end
     end
     local isHitOrCrit = isHitOrCritType(textType)
     if isHitOrCrit then
         local amt = tonumber(hitAmount)
         if amt == nil or amt ~= amt then
-            return
+            return false
         end
         hitAmount = amt
+        -- Stock SCT: heals are positive amounts actually gained. Skip 0 (pure overheal /
+        -- no damage) so we never float an empty or substituted overheal number.
+        if hitAmount == 0 then
+            return false
+        end
     end
     if isHitOrCrit and hitAmount > 0 then
         local s = CustomUI.SCT.GetSettings()
         local f = isIncoming and (s.incoming or {}).filters or (s.outgoing or {}).filters
         f = f or {}
-        if f.showHeal == false then return end
+        if f.showHeal == false then return false end
     end
 
     local tracker
@@ -341,13 +353,53 @@ function CustomUI.SCT.OnCombatEvent(hitTargetObjectNumber, hitAmount, textType, 
                 CustomUI.SCT.IncomingMitigationAnchorName(wid))
         end
     else
-        tracker = getOrCreateTracker(hitTargetObjectNumber, hitTargetObjectNumber, CustomUI.SCT.SctAnchorName(hitTargetObjectNumber))
+        local storageKey = opts.storageKey
+        if storageKey == nil then
+            storageKey = hitTargetObjectNumber
+        end
+        local attachWid = opts.attachWorldObjNum
+        if attachWid == nil then
+            attachWid = hitTargetObjectNumber
+        end
+        local anchorName = opts.anchorName
+        if anchorName == nil or anchorName == "" then
+            anchorName = CustomUI.SCT.SctAnchorName(storageKey)
+        end
+        tracker = getOrCreateTracker(storageKey, attachWid, anchorName)
+        if tracker and forceOutgoing then
+            tracker.m_OffsetPreviewCategory = "outgoing"
+        end
     end
 
-    if tracker then
-        markTrackerActive(tracker)
-        dispatchOrQueueEvent(tracker, { event = COMBAT_EVENT, amount = hitAmount, type = textType, abilityId = abilityId })
+    if not tracker then
+        return false
     end
+
+    if opts.skipRecentRecord ~= true
+        and CustomUI.SCT.CombatSync
+        and type(CustomUI.SCT.CombatSync.NoteWorldEvent) == "function"
+    then
+        -- Chat-only float already shown for this hit → skip duplicate world SCT.
+        if CustomUI.SCT.CombatSync.NoteWorldEvent(isIncoming, hitAmount, abilityId, opts.abilityName) == false then
+            return false
+        end
+    end
+
+    markTrackerActive(tracker)
+    dispatchOrQueueEvent(tracker, {
+        event = COMBAT_EVENT,
+        amount = hitAmount,
+        type = textType,
+        abilityId = abilityId,
+    })
+    return true
+end
+
+function CustomUI.SCT.OnCombatEvent(hitTargetObjectNumber, hitAmount, textType, abilityId)
+    -- RoR WORLD_OBJ_COMBAT_EVENT payload for hit/crit lines: signed numeric amount —
+    -- positive = heal, negative = damage. Missing/non-numeric amounts have nothing to show (ignore).
+    -- Block/parry/evade/etc. use separate combat event types, not ambiguous amounts here.
+    CustomUI.SCT.DispatchCombatFloat(hitTargetObjectNumber, hitAmount, textType, abilityId, nil)
 end
 
 function CustomUI.SCT.OnXpText(hitTargetObjectNumber, pointsGained)
@@ -382,6 +434,14 @@ function CustomUI.SCT.OnLoadingBegin()
     -- Tear down all crit trackers on zone/UI load so pre-load state doesn't
     -- resume on the wrong targets after the load completes.
     CustomUI.SCT.DestroyAllTrackers()
+    if CustomUI.SCT.CombatSync and type(CustomUI.SCT.CombatSync.Clear) == "function" then
+        CustomUI.SCT.CombatSync.Clear()
+    elseif type(CustomUI.SCT.ClearRecentCombatRing) == "function" then
+        CustomUI.SCT.ClearRecentCombatRing()
+    end
+    if CustomUI.SCT.CombatChat and type(CustomUI.SCT.CombatChat.ClearPending) == "function" then
+        CustomUI.SCT.CombatChat.ClearPending()
+    end
     CustomUI.SCT._incomingFanLaneIndex = 0
 end
 function CustomUI.SCT.OnLoadingEnd()    CustomUI.SCT.loading = false end
@@ -517,6 +577,15 @@ function CustomUI.SCT.OnUpdate(timePassed)
     if CustomUI.SCT.loading
        or (DoesWindowExist("LoadingWindow") and WindowGetShowing("LoadingWindow"))
     then return end
+
+    -- Monotonic sync clock for event↔chat pairing (avoid GetGameTime hitch/reset skew).
+    if CustomUI.SCT.CombatSync and type(CustomUI.SCT.CombatSync.Advance) == "function" then
+        CustomUI.SCT.CombatSync.Advance(timePassed)
+    end
+
+    if CustomUI.SCT.CombatChat and type(CustomUI.SCT.CombatChat.FlushPending) == "function" then
+        CustomUI.SCT.CombatChat.FlushPending()
+    end
 
     local trackers = CustomUI.SCT.EventTrackers or {}
     local hasTrackers = next(trackers) ~= nil

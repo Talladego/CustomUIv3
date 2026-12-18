@@ -2,12 +2,12 @@
 
 CustomUI is a modular Return of Reckoning addon that replaces and enhances stock UI components behind a single settings surface and slash-command workflow.
 
-**Version:** CustomUI `1.4.26` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+**Version:** CustomUI `1.4.27` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
 
 **1.4.26**
 
 - Zone Quests auto HUD-tracks and map-pins quests for your current zone. Opt-in under /cui, QoL; only clears tracks/pins it set.
-- Rank and Renown badge tooltips show session XP/RP gained and per-hour rates.
+- Rank and Renown badge tooltips show session XP/RP gained and per-hour rates (carry across `/reload`, reset on logout).
 
 **1.4.25**
 
@@ -79,18 +79,17 @@ Optional: enable **LibPerf** for frametime hitch breadcrumbs (`/libperf CustomUI
 | `KillTracker` | — (RvR Order/Destruction kill feed) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **Kills** tab |
 | `SmartAssist` | — (scenario + party/warband `/assist` macro by KillDamage → Deathblows → Total Damage) | ✅ Implemented; `/cui` → **Assist** tab — enable creates macro, disable removes it from bars; party/warband uses GRP_STATS (own cache, not RoRGroupScoreboard) |
 | `QoL` | — (RedAlert, AutoSurrender, RezzAccept, AutoSellTrash, BattleFatigueHeal, Travel, Zone Quests, AltTracker, mute button click sound, cast on button down, one-click ground targets) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **QoL** tab |
-| `AutoFPS` | — (dynamic FPS / graphics helpers) | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **AutoFPS** tab |
 | `MacroWindow` | `EA_Window_Macro` | ✅ Implemented, `DefaultEnabled = false`; `/cui` → **QoL** tab — larger movable editor, paged icons (~25k, scanned across frames), Delete clears via `SetMacroData`; disable `bigger_macrowindow` / `MacroIcons` while enabled |
 
 All registered components default to **disabled** except `GroupIcons`, which currently omits `DefaultEnabled = false` and therefore comes up enabled on a fresh profile. `PlayerPetWindow` is shipped and has full lifecycle code, but it is still owned through `PlayerStatusWindow` rather than being registered as a separate top-level component.
 
 ### PlayerStatus portrait badges
 
-Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required). Rank and Renown badge tooltips also show session XP/RP gained and per-hour rates (`ProgressSessionStats.lua`, RAM-only for the UI session).
+Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required). Rank and Renown badge tooltips also show session XP/RP gained and per-hour rates (`ProgressSessionStats.lua`; survives `/reload`, clears on logout).
 
 ### TargetWindow / GroupWindow renown badge
 
-Friendly/hostile target frames and Group member portraits can show a renown rank badge opposite the career-rank corner (group / friendly target: BR; hostile target: BL). Rank comes from optional **LibQuery** (`GetCharacterRenownRank` → waremu GraphQL `character.renownRank` via `libquery_worker`); without LibQuery or the worker the badge stays hidden. A cache hit is not refetched. While a lookup for the same player is still in flight, the last shown rank stays up instead of clearing on each resync. Session-only in-memory cache (no SavedVariables). Toggle under `/cui` → Target / Group → **Renown Badge**.
+Friendly/hostile target frames and Group member portraits can show a renown rank badge opposite the career-rank corner (group / friendly target: BR; hostile target: BL). Rank comes from optional **LibQuery** (`GetCharacterRenownRank` → waremu GraphQL `character.renownRank` via `libquery_worker`); without LibQuery or the worker the badge stays hidden. A cache hit is not refetched. While a lookup for the same player is still in flight, the last shown rank stays up instead of clearing on each resync. Session-only in-memory cache (no SavedVariables). The stock **mouseover** tooltip also requests the same cache and paints `level/renown` on the rank circle for player hovers. Toggle under `/cui` → Target / Group → **Renown Badge**.
 
 | Badge | Shows | Yellow nag (left) | Hides stock bar when badge on |
 |-------|--------|-------------------|-------------------------------|
@@ -391,11 +390,6 @@ CustomUI/
 					QoLRedAlert.xml
 					QoLAltTracker.xml
 					QoLAltTrackerGoldPanel.xml
-			AutoFPS/
-				Controller/
-					AutoFPSController.lua
-				View/
-					AutoFPS.xml
 ```
 
 ### `Source/Shared` (what is current)
@@ -405,7 +399,7 @@ CustomUI/
 | `Shared.xml` | **Current** | Defines `CustomUIBuffContainerTemplate`; `BuffTracker` creates slot windows from it. |
 | `Archetypes.lua` | **Current** | Shared career-to-archetype mapping and RGB helpers used by UnitFrames and GroupIcons. |
 | `PortraitCareerBadge.lua` | **Current** | Shared portrait badge layout (PlayerStatus / Group / Target). |
-| `ProgressSessionStats.lua` | **Current** | Session XP/RP gained + per-hour rates for PlayerStatus Rank / Renown badge tooltips. |
+| `ProgressSessionStats.lua` | **Current** | Session XP/RP gained + per-hour rates for PlayerStatus Rank / Renown badge tooltips (persists across `/reload`, clears on logout). |
 | `PortraitInfluenceTrack.lua` | **Current** | Influence badge track (Current Area / live event), tooltip, claim cache, Select hook. |
 | `StockProgressBars.lua` | **Current** | Hides stock XP / Renown / PQ Influence bars while matching PlayerStatus badges are enabled. |
 | `BuffTracker/` (`BuffTracker.lua`, `BuffTrackerLayout.lua`, `BuffTrackerRules.lua`, `BuffTrackerGrouping.lua`, `BuffFilterDefaults.lua`, `BuffGroups.lua`, `BuffLists.lua`) | **Current** | Core buff list behavior, helper splits, and shared filter defaults for trackers used by `PlayerStatusWindow`, `TargetWindow` (via `TargetFrame`), `GroupWindow`, and `TargetHUD`. |

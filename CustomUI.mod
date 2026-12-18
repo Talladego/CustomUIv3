@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-    <UiMod name="CustomUI" version="1.4.26" date="2026-12-02">
+    <UiMod name="CustomUI" version="1.4.27" date="2026-12-18">
         <Author name="Talladego" email="" />
         <Description text="Modular Return of Reckoning UI replacement with built-in settings window (/cui), component toggles, and shared systems." />
         <VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
@@ -124,7 +124,9 @@
             <File name="Source/Components/SCT/Controller/SCTAbilityIconResolver.lua" />
             <File name="Source/Components/SCT/Controller/SCTEventEntry.lua" />
             <File name="Source/Components/SCT/Controller/SCTEventTracker.lua" />
+            <File name="Source/Components/SCT/Controller/SCTCombatSync.lua" />
             <File name="Source/Components/SCT/Controller/SCTHandlers.lua" />
+            <File name="Source/Components/SCT/Controller/SCTCombatChat.lua" />
             <File name="Source/Components/SCT/Controller/SCTController.lua" />
             <File name="Source/Components/SCT/View/SCT.xml" />
             <!-- KillTracker component -->
@@ -136,9 +138,6 @@
             <File name="Source/Components/KillTracker/Controller/KillTrackerWindow.lua" />
             <File name="Source/Components/KillTracker/Controller/KillTrackerController.lua" />
             <File name="Source/Components/KillTracker/View/KillTracker.xml" />
-            <!-- AutoFPS component -->
-            <File name="Source/Components/AutoFPS/Controller/AutoFPSController.lua" />
-            <File name="Source/Components/AutoFPS/View/AutoFPS.xml" />
             <!-- QoL component -->
             <File name="Source/Components/QoL/Controller/QoLAltTrackerData.lua" />
             <File name="Source/Components/QoL/Controller/QoLAltTrackerTooltips.lua" />
@@ -154,9 +153,11 @@
             <File name="Source/Components/QoL/Controller/QoLAutoSurrender.lua" />
             <File name="Source/Components/QoL/Controller/QoLActionButtons.lua" />
             <File name="Source/Components/QoL/Controller/QoLButtonClickSound.lua" />
+            <File name="Source/Components/QoL/Controller/QoLAutoPotion.lua" />
             <File name="Source/Components/QoL/Controller/QoLController.lua" />
             <File name="Source/Components/QoL/View/QoLTravel.xml" />
             <File name="Source/Components/QoL/View/QoLRedAlert.xml" />
+            <File name="Source/Components/QoL/View/QoLAutoPotionAlert.xml" />
             <File name="Source/Components/QoL/View/QoLDriver.xml" />
             <!-- MacroWindow component -->
             <File name="Source/Components/MacroWindow/Controller/MacroWindowController.lua" />
@@ -171,7 +172,6 @@
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabGroupIcons.xml" />
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabSCT.xml" />
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabKillTracker.xml" />
-            <File name="Source/SettingsWindow/CustomUISettingsWindowTabAutoFPS.xml" />
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabQoL.xml" />
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabSmartAssist.xml" />
             <File name="Source/SettingsWindow/CustomUISettingsWindowTabbed.xml" />

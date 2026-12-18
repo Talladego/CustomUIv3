@@ -19,10 +19,9 @@ CustomUISettingsWindowTabbed.TABS_UNITFRAMES	= 5
 CustomUISettingsWindowTabbed.TABS_GROUPICONS	    = 6
 CustomUISettingsWindowTabbed.TABS_SCT		= 7
 CustomUISettingsWindowTabbed.TABS_KILLTRACKER	= 8
-CustomUISettingsWindowTabbed.TABS_AUTOFPS	= 9
-CustomUISettingsWindowTabbed.TABS_QOL	= 10
-CustomUISettingsWindowTabbed.TABS_SMARTASSIST	= 11
-CustomUISettingsWindowTabbed.TABS_MAX_NUMBER	= 11
+CustomUISettingsWindowTabbed.TABS_QOL	= 9
+CustomUISettingsWindowTabbed.TABS_SMARTASSIST	= 10
+CustomUISettingsWindowTabbed.TABS_MAX_NUMBER	= 10
 
 local c_SCT_COLOR_PICKER_DEFAULT_BUTTON = "CustomUISettingsWindowTabbedSctColorPickerHostSctColorPickerDefaultButton"
 
@@ -113,9 +112,6 @@ local function ReapplyComponentsFromSettings()
     if CustomUI.KillTracker and type(CustomUI.KillTracker.OnSettingsChanged) == "function" then
         CustomUI.KillTracker.OnSettingsChanged()
     end
-    if CustomUI.AutoFPS and type(CustomUI.AutoFPS.OnSettingsChanged) == "function" then
-        CustomUI.AutoFPS.OnSettingsChanged()
-    end
     if CustomUI.QoL and type(CustomUI.QoL.OnSettingsChanged) == "function" then
         CustomUI.QoL.OnSettingsChanged()
     end
@@ -153,7 +149,6 @@ CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_UNITFRAMES 
 CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_GROUPICONS ] = { window = "SWTabGroupIcons", name="CustomUISettingsWindowTabbedTabButtonsGroupIcons", label=L"GroupIcons", tabClass=CustomUISettingsWindowTabGroupIcons }
 CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_SCT        ] = { window = "SWTabSCT",        name="CustomUISettingsWindowTabbedTabButtonsSCT",        label=L"SCT",        tabClass=CustomUISettingsWindowTabSCT }
 CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_KILLTRACKER ] = { window = "SWTabKillTracker", name="CustomUISettingsWindowTabbedTabButtonsKillTracker", label=L"Kills", tabClass=CustomUISettingsWindowTabKillTracker }
-CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_AUTOFPS ] = { window = "SWTabAutoFPS", name="CustomUISettingsWindowTabbedTabButtonsAutoFPS", label=L"FPS", tabClass=CustomUISettingsWindowTabAutoFPS }
 CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_QOL ] = { window = "SWTabQoL", name="CustomUISettingsWindowTabbedTabButtonsQoL", label=L"QoL", tabClass=CustomUISettingsWindowTabQoL }
 CustomUISettingsWindowTabbed.Tabs[ CustomUISettingsWindowTabbed.TABS_SMARTASSIST ] = { window = "SWTabSmartAssist", name="CustomUISettingsWindowTabbedTabButtonsSmartAssist", label=L"Assist", tabClass=CustomUISettingsWindowTabSmartAssist }
 

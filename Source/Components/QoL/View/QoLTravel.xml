@@ -2,15 +2,30 @@
 <Interface xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     <Windows>
 
-        <Button name="CustomUIQoLTravel_RowTemplate" inherits="EA_Button_ListSort" font="font_chat_text" textalign="leftcenter" textAutoFitMinScale="0.5">
+        <!-- Window row so Tier separators can hide ListSort chrome entirely. -->
+        <Window name="CustomUIQoLTravel_RowTemplate">
             <Size>
                 <AbsPoint x="360" y="31" />
             </Size>
-            <EventHandlers>
-                <EventHandler event="OnLButtonUp" function="CustomUI.QoL.Travel.OnDestinationClick" />
-            </EventHandlers>
             <Windows>
-                <Label name="$parentName" font="font_chat_text" textalign="leftcenter" handleinput="false" wordwrap="false" warnOnTextCropped="false">
+                <Button name="$parentChrome" inherits="EA_Button_ListSort" font="font_chat_text" textalign="leftcenter" textAutoFitMinScale="0.5">
+                    <Size>
+                        <AbsPoint x="360" y="31" />
+                    </Size>
+                    <Anchors>
+                        <Anchor point="topleft" relativePoint="topleft">
+                            <AbsPoint x="0" y="0" />
+                        </Anchor>
+                        <Anchor point="bottomright" relativePoint="bottomright">
+                            <AbsPoint x="0" y="0" />
+                        </Anchor>
+                    </Anchors>
+                    <EventHandlers>
+                        <EventHandler event="OnLButtonUp" function="CustomUI.QoL.Travel.OnDestinationClick" />
+                    </EventHandlers>
+                </Button>
+
+                <Label name="$parentName" font="font_chat_text" textalign="leftcenter" handleinput="false" wordwrap="false" warnOnTextCropped="false" layer="overlay">
                     <Size>
                         <AbsPoint x="230" y="28" />
                     </Size>
@@ -22,7 +37,18 @@
                     <Color r="235" g="235" b="200" />
                 </Label>
 
-                <Window name="$parentCost" inherits="MoneyFrame" handleinput="false">
+                <DynamicImage name="$parentCrown" inherits="WarbandLeaderCrown" handleinput="false" popable="false" layer="overlay">
+                    <Size>
+                        <AbsPoint x="25" y="16" />
+                    </Size>
+                    <Anchors>
+                        <Anchor point="left" relativePoint="left">
+                            <AbsPoint x="10" y="0" />
+                        </Anchor>
+                    </Anchors>
+                </DynamicImage>
+
+                <Window name="$parentCost" inherits="MoneyFrame" handleinput="false" layer="overlay">
                     <Size>
                         <AbsPoint x="110" y="20" />
                     </Size>
@@ -33,7 +59,7 @@
                     </Anchors>
                 </Window>
             </Windows>
-        </Button>
+        </Window>
 
         <Window name="CustomUIQoLTravelWindow" inherits="EA_Window_Default" movable="true" layer="secondary">
             <Size>
@@ -125,9 +151,9 @@
                     </EventHandlers>
                 </Button>
 
-                <ListBox name="$parentList" rowdef="CustomUIQoLTravel_RowTemplate" scrollbar="" visiblerows="10" rowcount="64" rowspacing="4">
+                <ListBox name="$parentList" rowdef="CustomUIQoLTravel_RowTemplate" scrollbar="" visiblerows="16" rowcount="64" rowspacing="4">
                     <Size>
-                        <AbsPoint x="380" y="346" />
+                        <AbsPoint x="380" y="556" />
                     </Size>
                     <Anchors>
                         <Anchor point="bottomleft" relativePoint="topleft" relativeTo="$parentTab1">

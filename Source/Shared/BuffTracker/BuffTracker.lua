@@ -1224,9 +1224,11 @@ function CustomUI.BuffTracker:Update( elapsedTime )
     local wasShowing = self:IsShowing()
     self:_ApplyContainerScale()
     self:_ApplyContainerVisibility()
+    local shownNow = false
     if not wasShowing and self:IsShowing() and self.m_dirtyWhileHidden then
         self.m_dirtyWhileHidden = false
         self:_RequestRebuild()
+        shownNow = true
     end
 
     self.m_sortResortElapsed = (self.m_sortResortElapsed or 0) + elapsedTime
@@ -1311,6 +1313,15 @@ function CustomUI.BuffTracker:Update( elapsedTime )
         end
     end
 
+    -- Duration ticks and slot countdown run every frame; Begin only when this tick
+    -- pruned, resorted, or rebuilt so LibPerf can idle-clear the trail.
+    local visCountNow = math.min( self.m_visibleSlotCount or 0, self.m_maxBuffs or 0 )
+    local willRebuild = durCatChanged
+        or (self.m_rebuildPending and self.m_sortResortElapsed >= c_SORT_THROTTLE_INTERVAL)
+    local tracing = self:IsShowing() and visCountNow > 0 and (pruned or willRebuild or shownNow)
+    if tracing then
+        CustomUI.Perf.Begin("BT.Update")
+    end
     if durCatChanged then
         self.m_rebuildPending = false
         self.m_sortResortElapsed = 0
@@ -1319,6 +1330,9 @@ function CustomUI.BuffTracker:Update( elapsedTime )
         self.m_rebuildPending = false
         self.m_sortResortElapsed = 0
         self:OnBuffsChanged()
+    end
+    if tracing then
+        CustomUI.Perf.End("BT.Update")
     end
 end
 

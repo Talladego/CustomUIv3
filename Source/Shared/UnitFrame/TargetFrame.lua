@@ -105,6 +105,17 @@ local function LayoutTargetPortraitDecor(windowName, portraitWindow, isFriendly)
     if DoesWindowExist(renownText) and type(WindowSetLayer) == "function" and Window.Layers then
         WindowSetLayer(renownText, Window.Layers.POPUP)
     end
+
+    if isFriendly ~= true then
+        local aggroBg = windowName .. "AggroBadgeBackground"
+        local aggroText = windowName .. "AggroBadgeText"
+        if DoesWindowExist(aggroBg) and type(Badge.LayoutTargetAggroBadge) == "function" then
+            Badge.LayoutTargetAggroBadge(aggroBg, portraitWindow)
+        end
+        if DoesWindowExist(aggroText) and type(WindowSetLayer) == "function" and Window.Layers then
+            WindowSetLayer(aggroText, Window.Layers.POPUP)
+        end
+    end
 end
 
 -- Stock TargetUnitFrame skull layouts (eatemplate_unitframes targetunitframe.lua).
@@ -205,6 +216,34 @@ function CustomUI.TargetFrame:Create( windowName, unitId,
     newFrame.m_RenownEntityId = 0
     newFrame.m_RenownQueryName = nil
     newFrame.m_RenownShownRank = nil
+
+    -- Hostile-only: player threat % vs top NPC_AGGRO holder (top-left portrait).
+    if not newFrame.m_IsFriendly then
+        local aggroBgName = windowName .. "AggroBadgeBackground"
+        local aggroTextName = windowName .. "AggroBadgeText"
+        if not DoesWindowExist(aggroBgName) then
+            CreateWindowFromTemplate(aggroBgName, "CustomUITargetAggroBadgeBackground", windowName)
+        end
+        if not DoesWindowExist(aggroTextName) then
+            CreateWindowFromTemplate(aggroTextName, "CustomUITargetAggroBadgeText", windowName)
+        end
+        if DoesWindowExist(aggroTextName) and DoesWindowExist(aggroBgName) then
+            WindowClearAnchors(aggroTextName)
+            WindowAddAnchor(aggroTextName, "center", aggroBgName, "center", -1, 0)
+            WindowSetShowing(aggroBgName, false)
+            WindowSetShowing(aggroTextName, false)
+            if type(WindowSetHandleInput) == "function" then
+                WindowSetHandleInput(aggroBgName, true)
+                WindowSetHandleInput(aggroTextName, true)
+            end
+            if type(WindowRegisterCoreEventHandler) == "function" then
+                WindowRegisterCoreEventHandler(aggroBgName, "OnMouseOver", "CustomUI.TargetWindow.OnAggroBadgeMouseOver")
+                WindowRegisterCoreEventHandler(aggroBgName, "OnMouseOverEnd", "CustomUI.TargetWindow.OnAggroBadgeMouseOverEnd")
+                WindowRegisterCoreEventHandler(aggroTextName, "OnMouseOver", "CustomUI.TargetWindow.OnAggroBadgeMouseOver")
+                WindowRegisterCoreEventHandler(aggroTextName, "OnMouseOverEnd", "CustomUI.TargetWindow.OnAggroBadgeMouseOverEnd")
+            end
+        end
+    end
 
     local statusName = windowName .. "StatusName"
     local healthBarBG = windowName .. "StatusHealthBarBG"

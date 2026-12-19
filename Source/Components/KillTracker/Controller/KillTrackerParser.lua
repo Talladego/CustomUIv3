@@ -14,7 +14,7 @@ local function DebugLog(msg)
 	if type(msg) == "string" then
 		msg = towstring(msg)
 	end
-	if type(msg) ~= "wstring" then
+	if type(msg) ~= "wstring" and type(msg) ~= "string" then
 		return
 	end
 	if LogLuaMessage and SystemData and SystemData.UiLogFilters then

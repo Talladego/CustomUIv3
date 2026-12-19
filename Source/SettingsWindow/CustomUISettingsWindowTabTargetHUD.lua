@@ -75,9 +75,10 @@ local function ReadSideButtonsToSettings(section)
 end
 
 function CustomUISettingsWindowTabTargetHUD.Initialize()
-    LabelSetText(CustomUISettingsWindowTabTargetHUD.contentsName .. "GeneralTitle", L"General")
-    LabelSetText(CustomUISettingsWindowTabTargetHUD.contentsName .. "GeneralTargetHUDWindowEnabledLabel", L"Enabled")
-    ButtonSetCheckButtonFlag(CustomUISettingsWindowTabTargetHUD.contentsName .. "GeneralTargetHUDWindowEnabledButton", true)
+    local c = CustomUISettingsWindowTabTargetHUD.contentsName
+    LabelSetText(c .. "GeneralTitle", L"General")
+    LabelSetText(c .. "GeneralTargetHUDWindowEnabledLabel", L"Enabled")
+    ButtonSetCheckButtonFlag(c .. "GeneralTargetHUDWindowEnabledButton", true)
 
     for i = 1, #SIDE_SECTIONS do
         InitSideSection(SIDE_SECTIONS[i])
@@ -85,18 +86,19 @@ function CustomUISettingsWindowTabTargetHUD.Initialize()
 end
 
 function CustomUISettingsWindowTabTargetHUD.UpdateSettings()
+    local c = CustomUISettingsWindowTabTargetHUD.contentsName
     ButtonSetPressedFlag(
-        CustomUISettingsWindowTabTargetHUD.contentsName .. "GeneralTargetHUDWindowEnabledButton",
+        c .. "GeneralTargetHUDWindowEnabledButton",
         CustomUI.IsComponentEnabled("TargetHUD")
     )
-
     for i = 1, #SIDE_SECTIONS do
         SyncSideButtonsToSettings(SIDE_SECTIONS[i])
     end
 end
 
 function CustomUISettingsWindowTabTargetHUD.ApplyCurrent()
-    local enabled = ButtonGetPressedFlag(CustomUISettingsWindowTabTargetHUD.contentsName .. "GeneralTargetHUDWindowEnabledButton")
+    local c = CustomUISettingsWindowTabTargetHUD.contentsName
+    local enabled = ButtonGetPressedFlag(c .. "GeneralTargetHUDWindowEnabledButton")
     CustomUI.SetComponentEnabled("TargetHUD", enabled)
 
     for i = 1, #SIDE_SECTIONS do
@@ -119,3 +121,4 @@ end
 function CustomUISettingsWindowTabTargetHUD.OnToggleTargetHUDWindow()
     EA_LabelCheckButton.Toggle()
 end
+

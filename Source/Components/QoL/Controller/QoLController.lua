@@ -118,7 +118,8 @@ function QoL.PrintSubFeatureMessage(featureName, message)
 	if type(message) == "string" then
 		message = towstring(message)
 	end
-	if type(featureName) ~= "wstring" or type(message) ~= "wstring" then
+	if (type(featureName) ~= "wstring" and type(featureName) ~= "string")
+		or (type(message) ~= "wstring" and type(message) ~= "string") then
 		return
 	end
 	CustomUI.PrintMessage(featureName .. L": " .. message)

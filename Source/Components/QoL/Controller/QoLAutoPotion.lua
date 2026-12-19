@@ -933,10 +933,12 @@ getInventoryData = function()
 end
 
 local function rebuildCatalog()
+	CustomUI.Perf.Begin("AP.Catalog")
 	m_catalog = {}
 	local data = getInventoryData()
 	if type(data) ~= "table" then
 		m_catalogDirty = false
+		CustomUI.Perf.End("AP.Catalog")
 		return
 	end
 	for slot, itemData in pairs(data) do
@@ -968,6 +970,7 @@ local function rebuildCatalog()
 		end
 	end
 	m_catalogDirty = false
+	CustomUI.Perf.End("AP.Catalog")
 end
 
 ensureCatalog = function()
@@ -1895,8 +1898,10 @@ function AP.CheckAndUse()
 		return -- Flee owns AP path while active
 	end
 
+	CustomUI.Perf.Begin("AP.Check")
 	local hpCur, hpMax, apCur, apMax = getHpAp()
 	if hpMax <= 0 then
+		CustomUI.Perf.End("AP.Check")
 		return
 	end
 	local dmg, heal, apSpend = pressureTotals()
@@ -1954,6 +1959,7 @@ function AP.CheckAndUse()
 				m_queued.ignoreCondition = critical == true
 			end
 		end
+		CustomUI.Perf.End("AP.Check")
 		return
 	end
 
@@ -1978,6 +1984,7 @@ function AP.CheckAndUse()
 		-- Critical: ignore brief HP tops so we do not drop the queue mid-GCD wait.
 		queueUse(pick, why or "hp", critical == true)
 		tryFireQueued()
+		CustomUI.Perf.End("AP.Check")
 		return
 	end
 
@@ -2003,6 +2010,7 @@ function AP.CheckAndUse()
 			logDecision("idle", "no pot selected")
 		end
 	end
+	CustomUI.Perf.End("AP.Check")
 end
 
 ----------------------------------------------------------------

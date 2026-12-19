@@ -332,7 +332,9 @@ function CustomUI.TargetWindow.TryPendingStockRehook()
     -- Only when Disable/Shutdown asked to restore and the stock window was missing.
     if m_stockTargetRehookPending then
         TryRehookStockTargetHandlers()
+        return true
     end
+    return false
 end
 
 -- Must call TargetInfo:UpdateFromClient() at most once per PLAYER_TARGET_UPDATED — GetUpdatedTargets()
@@ -381,6 +383,7 @@ local function RefreshBothTargetsFromClient(targetClassification, targetId, targ
 
     m_hostileFrame:UpdateUnit()
     m_friendlyFrame:UpdateUnit()
+    CustomUI.TargetWindow.RefreshHostileAggro()
 
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.StabilizeFrame) == "function" then
@@ -443,6 +446,7 @@ local function ApplyTargetsFromCachedTargetInfo()
 
     m_hostileFrame:UpdateUnit()
     m_friendlyFrame:UpdateUnit()
+    CustomUI.TargetWindow.RefreshHostileAggro()
 
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.StabilizeFrame) == "function" then
@@ -547,6 +551,11 @@ function CustomUI.TargetWindow.Initialize()
 end
 
 function CustomUI.TargetWindow.Shutdown()
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.Disable) == "function" then
+        CustomUI.TargetHUD.Aggro.Disable()
+    end
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.Release) == "function" then
         CustomUI.TargetPresence.Release(c_TARGET_PRESENCE_CONSUMER)
@@ -653,6 +662,11 @@ function TargetWindowComponent:Enable()
     end
 
     m_enabled = true
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.Enable) == "function" then
+        CustomUI.TargetHUD.Aggro.Enable()
+    end
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.Acquire) == "function" then
         CustomUI.TargetPresence.Acquire(c_TARGET_PRESENCE_CONSUMER)
@@ -664,6 +678,7 @@ function TargetWindowComponent:Enable()
     TryUnhookStockTargetHandlers()
     CustomUI.TargetWindow.ApplyBuffSettings()
     ApplyTargetsFromCachedTargetInfo()
+    CustomUI.TargetWindow.RefreshHostileAggro()
     -- Harden toggles: resync buffs immediately in case we missed effects events while stock owned the UI.
     if m_hostileFrame and m_hostileFrame.m_BuffTracker and type(m_hostileFrame.m_BuffTracker.Refresh) == "function" then
         m_hostileFrame.m_BuffTracker:Refresh()
@@ -676,6 +691,11 @@ end
 
 function TargetWindowComponent:Disable()
     m_enabled = false
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.Disable) == "function" then
+        CustomUI.TargetHUD.Aggro.Disable()
+    end
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.Release) == "function" then
         CustomUI.TargetPresence.Release(c_TARGET_PRESENCE_CONSUMER)
@@ -756,6 +776,23 @@ function CustomUI.TargetWindow.GetSettings()
         -- Default on when LibQuery is present; still harmless (badge hidden) without it.
         v.badges.renown = true
     end
+    if v.badges.aggro == nil then
+        local hud = CustomUI.Settings and CustomUI.Settings.TargetHUD
+        local hostile = type(hud) == "table" and hud.hostile or nil
+        if type(hostile) == "table" and hostile.showAggroName == false then
+            v.badges.aggro = false
+        else
+            v.badges.aggro = true
+        end
+    end
+    if v.aggroWarning == nil then
+        local hud = CustomUI.Settings and CustomUI.Settings.TargetHUD
+        if type(hud) == "table" and hud.aggroWarning == false then
+            v.aggroWarning = false
+        else
+            v.aggroWarning = true
+        end
+    end
     return v
 end
 
@@ -801,4 +838,63 @@ function CustomUI.TargetWindow.ApplyBadgeSettings()
     if m_friendlyFrame and type(m_friendlyFrame.UpdateUnit) == "function" then
         m_friendlyFrame:UpdateUnit()
     end
+    CustomUI.TargetWindow.RefreshHostileAggro()
+end
+
+function CustomUI.TargetWindow.RefreshHostileAggro()
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.PaintHostileBadge) == "function" then
+        CustomUI.TargetHUD.Aggro.PaintHostileBadge()
+    end
+end
+
+function CustomUI.TargetWindow.OnGlobalUpdate(timePassed)
+    if not m_enabled then
+        return false
+    end
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.OnUpdate) == "function" then
+        return CustomUI.TargetHUD.Aggro.OnUpdate(timePassed) == true
+    end
+    return false
+end
+
+function CustomUI.TargetWindow.OnAggroBadgeMouseOver()
+    if type(Tooltips) ~= "table" or type(Tooltips.CreateTextOnlyTooltip) ~= "function" then
+        return
+    end
+    local pct, holder, r, g, b = nil, nil, nil, nil, nil
+    if type(CustomUI.TargetHUD) == "table"
+        and type(CustomUI.TargetHUD.Aggro) == "table"
+        and type(CustomUI.TargetHUD.Aggro.GetBadgeTooltip) == "function" then
+        pct, holder, r, g, b = CustomUI.TargetHUD.Aggro.GetBadgeTooltip()
+    end
+    pct = tonumber(pct)
+    if pct == nil then
+        return
+    end
+    local pctInt = math.floor(pct + 0.5)
+    Tooltips.CreateTextOnlyTooltip(SystemData.ActiveWindow.name)
+    Tooltips.SetTooltipText(1, 1, L"Your threat")
+    Tooltips.SetTooltipColorDef(1, 1, Tooltips.COLOR_HEADING)
+    Tooltips.SetTooltipText(2, 1, towstring(pctInt) .. L"%")
+    if tonumber(r) ~= nil and tonumber(g) ~= nil and tonumber(b) ~= nil then
+        Tooltips.SetTooltipColor(2, 1, r, g, b)
+    end
+    if holder ~= nil and holder ~= "" then
+        Tooltips.SetTooltipText(3, 1, L"Top: " .. towstring(holder))
+    end
+    Tooltips.Finalize()
+    Tooltips.AnchorTooltip({
+        Point = "topleft",
+        RelativeTo = "",
+        RelativePoint = "bottomright",
+        XOffset = 4,
+        YOffset = 0,
+    })
+end
+
+function CustomUI.TargetWindow.OnAggroBadgeMouseOverEnd()
 end

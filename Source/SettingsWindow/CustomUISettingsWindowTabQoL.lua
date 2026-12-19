@@ -174,6 +174,24 @@ function CustomUISettingsWindowTabQoL.Initialize()
         c .. "MacroWindowInfo",
         L"Larger movable Macros editor with paged icons and Delete. Disable bigger_macrowindow and MacroIcons while enabled. Open from Main Menu > Macros."
     )
+    LabelSetText(c .. "AutoPotionTitle", L"Auto Potion")
+    LabelSetText(c .. "AutoPotionEnabledLabel", L"Enabled")
+    LabelSetText(c .. "AutoPotionCombatOnlyLabel", L"Combat only")
+    LabelSetText(c .. "AutoPotionUseInRvrLabel", L"Use in RvR (flagged / scenario / siege)")
+    LabelSetText(c .. "AutoPotionUseInPveLabel", L"Use in PvE")
+    LabelSetText(c .. "AutoPotionConserveHealerLabel", L"PvE: critical-only with group healer")
+    LabelSetText(c .. "AutoPotionFleeOverrideLabel", L"Flee AP potion override")
+    LabelSetText(c .. "AutoPotionUseHealLabel", L"Use heal potions")
+    LabelSetText(c .. "AutoPotionUseHotLabel", L"Use heal-over-time potions")
+    LabelSetText(c .. "AutoPotionUseShieldLabel", L"Use shield potions")
+    LabelSetText(c .. "AutoPotionUseApLabel", L"Use AP potions")
+    LabelSetText(c .. "AutoPotionChatAnnounceLabel", L"Chat announce on use")
+    LabelSetText(c .. "AutoPotionScreenAlertLabel", L"On-screen alert on use")
+    LabelSetText(c .. "AutoPotionDecisionLogLabel", L"Decision log (uilog DEBUG)")
+    LabelSetText(
+        c .. "AutoPotionInfo",
+        L"Picks bags by deficit and combat pressure (GCD-aware). Independent of AutoPot/PotionBar — disable AutoPot while enabled. Decision log writes [AutoPotion] lines to logs/uilog.log."
+    )
     ButtonSetCheckButtonFlag(c .. "MacroWindowEnabledButton", true)
     SyncCombos()
     FillDaysEdit(c .. "AltTrackerPruneDaysEdit", EnsureQoLSettings().altTracker.pruneStaleDays)
@@ -199,6 +217,20 @@ function CustomUISettingsWindowTabQoL.UpdateSettings()
     ButtonSetPressedFlag(c .. "UiSoundMuteButtonClickButton", s.muteButtonClickSound == true)
     ButtonSetPressedFlag(c .. "ActionBarActionOnDownButton", s.actionOnDown.enabled == true)
     ButtonSetPressedFlag(c .. "ActionBarOneClickGtButton", s.oneClickGtAoe.enabled == true)
+    local ap = s.autoPotion or {}
+    ButtonSetPressedFlag(c .. "AutoPotionEnabledButton", ap.enabled == true)
+    ButtonSetPressedFlag(c .. "AutoPotionCombatOnlyButton", ap.combatOnly ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseInRvrButton", ap.useInRvr ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseInPveButton", ap.useInPve == true)
+    ButtonSetPressedFlag(c .. "AutoPotionConserveHealerButton", ap.pveConserveWithHealer ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionFleeOverrideButton", ap.fleeOverride ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseHealButton", ap.useHeal ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseHotButton", ap.useHot ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseShieldButton", ap.useShield ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionUseApButton", ap.useAp ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionChatAnnounceButton", ap.chatAnnounce == true)
+    ButtonSetPressedFlag(c .. "AutoPotionScreenAlertButton", ap.screenAlert ~= false)
+    ButtonSetPressedFlag(c .. "AutoPotionDecisionLogButton", ap.decisionLog ~= false)
     if type(CustomUI.IsComponentEnabled) == "function" then
         ButtonSetPressedFlag(c .. "MacroWindowEnabledButton", CustomUI.IsComponentEnabled("MacroWindow") == true)
     end
@@ -238,6 +270,20 @@ function CustomUISettingsWindowTabQoL.ApplyCurrent()
     s.actionOnDown.enabled = ButtonGetPressedFlag(c .. "ActionBarActionOnDownButton") == true
     s.oneClickGtAoe = s.oneClickGtAoe or {}
     s.oneClickGtAoe.enabled = ButtonGetPressedFlag(c .. "ActionBarOneClickGtButton") == true
+    s.autoPotion = s.autoPotion or {}
+    s.autoPotion.enabled = ButtonGetPressedFlag(c .. "AutoPotionEnabledButton") == true
+    s.autoPotion.combatOnly = ButtonGetPressedFlag(c .. "AutoPotionCombatOnlyButton") == true
+    s.autoPotion.useInRvr = ButtonGetPressedFlag(c .. "AutoPotionUseInRvrButton") == true
+    s.autoPotion.useInPve = ButtonGetPressedFlag(c .. "AutoPotionUseInPveButton") == true
+    s.autoPotion.pveConserveWithHealer = ButtonGetPressedFlag(c .. "AutoPotionConserveHealerButton") == true
+    s.autoPotion.fleeOverride = ButtonGetPressedFlag(c .. "AutoPotionFleeOverrideButton") == true
+    s.autoPotion.useHeal = ButtonGetPressedFlag(c .. "AutoPotionUseHealButton") == true
+    s.autoPotion.useHot = ButtonGetPressedFlag(c .. "AutoPotionUseHotButton") == true
+    s.autoPotion.useShield = ButtonGetPressedFlag(c .. "AutoPotionUseShieldButton") == true
+    s.autoPotion.useAp = ButtonGetPressedFlag(c .. "AutoPotionUseApButton") == true
+    s.autoPotion.chatAnnounce = ButtonGetPressedFlag(c .. "AutoPotionChatAnnounceButton") == true
+    s.autoPotion.screenAlert = ButtonGetPressedFlag(c .. "AutoPotionScreenAlertButton") == true
+    s.autoPotion.decisionLog = ButtonGetPressedFlag(c .. "AutoPotionDecisionLogButton") == true
     if CustomUI and type(CustomUI.SetComponentEnabled) == "function" and type(CustomUI.IsComponentEnabled) == "function" then
         if not CustomUI.IsComponentEnabled("QoL") then
             CustomUI.SetComponentEnabled("QoL", true)
@@ -319,6 +365,58 @@ function CustomUISettingsWindowTabQoL.OnToggleOneClickGt()
 end
 
 function CustomUISettingsWindowTabQoL.OnToggleMacroWindow()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionEnabled()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionCombatOnly()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseInRvr()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseInPve()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionConserveHealer()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionFlee()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseHeal()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseHot()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseShield()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseAp()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionChatAnnounce()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionScreenAlert()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabQoL.OnToggleAutoPotionDecisionLog()
     EA_LabelCheckButton.Toggle()
 end
 

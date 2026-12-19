@@ -5,7 +5,7 @@
 -- setting is stock-equivalent. Disable the component to restore stock SCT.
 --
 -- Load order: SCTSettings → SCTAnim → SCTOverrides → SCTAbilityIconResolver
---   → SCTEventEntry → SCTEventTracker → SCTHandlers → this file → SCT.xml
+--   → SCTEventEntry → SCTEventTracker → SCTCombatSync → SCTHandlers → SCTCombatChat → this file → SCT.xml
 ----------------------------------------------------------------
 if not CustomUI.SCT then CustomUI.SCT = {} end
 

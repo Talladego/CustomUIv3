@@ -630,6 +630,7 @@ local c_SCT_ROW_ORDER = {
     "CritSize",
     "AbilityIcon",
     "CombatSplitLanes",
+    "ChatGapFill",
     "MessageThrottle",
     "MessageThrottleQueue",
     "TextFont",
@@ -738,6 +739,17 @@ local function SyncCombatSplitLanesButton()
     end
 end
 
+local function ChatGapFillCheckPrefix()
+    return c_SCT_PREFIX .. "RowChatGapFill"
+end
+
+local function SyncChatGapFillButton()
+    local p = ChatGapFillCheckPrefix()
+    if DoesWindowExist(p .. "ChatGapFillCheckButton") then
+        ButtonSetPressedFlag(p .. "ChatGapFillCheckButton", CustomUI.SCT.GetChatGapFill())
+    end
+end
+
 local function RowMessageThrottleMpsSlider()
     return c_SCT_PREFIX .. "RowMessageThrottleMessageThrottleMps"
 end
@@ -825,6 +837,16 @@ function CustomUISettingsWindowTabSCT.Initialize()
     if DoesWindowExist(c_SCT_PREFIX .. "RowCombatSplitLanesCombatSplitLanesCheckButton") then
         ButtonSetCheckButtonFlag(c_SCT_PREFIX .. "RowCombatSplitLanesCombatSplitLanesCheckButton", true)
     end
+    if DoesWindowExist(c_SCT_PREFIX .. "RowChatGapFillChatGapFillRowTitleLabel") then
+        LabelSetText(c_SCT_PREFIX .. "RowChatGapFillChatGapFillRowTitleLabel", L"Combat chat")
+    end
+    if DoesWindowExist(c_SCT_PREFIX .. "RowChatGapFillChatGapFillCheckLabel") then
+        LabelSetText(c_SCT_PREFIX .. "RowChatGapFillChatGapFillCheckLabel",
+            L"Chat only when no combat event (e.g. stealth)")
+    end
+    if DoesWindowExist(c_SCT_PREFIX .. "RowChatGapFillChatGapFillCheckButton") then
+        ButtonSetCheckButtonFlag(c_SCT_PREFIX .. "RowChatGapFillChatGapFillCheckButton", true)
+    end
 
     if DoesWindowExist(c_SCT_PREFIX .. "RowMessageThrottleMessageThrottleLabel") then
         LabelSetText(c_SCT_PREFIX .. "RowMessageThrottleMessageThrottleLabel", L"Max messages / sec")
@@ -895,6 +917,7 @@ function CustomUISettingsWindowTabSCT.Initialize()
     SyncYOffsetSliders()
     SyncAbilityIconButton()
     SyncCombatSplitLanesButton()
+    SyncChatGapFillButton()
     SyncMessageThrottleSliders()
 end
 
@@ -908,6 +931,7 @@ function CustomUISettingsWindowTabSCT.UpdateSettings()
     SyncYOffsetSliders()
     SyncAbilityIconButton()
     SyncCombatSplitLanesButton()
+    SyncChatGapFillButton()
     SyncMessageThrottleSliders()
     RefreshSctControls()
     SctTabDbg("UpdateSettings: done")
@@ -1014,6 +1038,17 @@ function CustomUISettingsWindowTabSCT.OnToggleCombatSplitLanes()
     local enabled = DoesWindowExist(w) and ButtonGetPressedFlag(w)
     CustomUI.SCT.SetCombatSplitLanes(enabled == true)
     SyncCombatSplitLanesButton()
+end
+
+function CustomUISettingsWindowTabSCT.OnToggleChatGapFill()
+    if m_refreshing then
+        return
+    end
+    EA_LabelCheckButton.Toggle()
+    local w = ChatGapFillCheckPrefix() .. "ChatGapFillCheckButton"
+    local enabled = DoesWindowExist(w) and ButtonGetPressedFlag(w)
+    CustomUI.SCT.SetChatGapFill(enabled == true)
+    SyncChatGapFillButton()
 end
 
 function CustomUISettingsWindowTabSCT.OnMessageThrottleMpsChanged()

@@ -1453,13 +1453,21 @@ local function tickPending(elapsed)
 		end
 	end
 	if cd <= 0 then
-		m_catalogDirty = true
-		ensureCatalog()
-		for i = 1, #m_catalog do
-			local e = m_catalog[i]
-			if e.uniqueID == entry.uniqueID and (e.cooldownLeft or 0) > 0 then
-				cd = e.cooldownLeft
-				break
+		-- Fired slot may have shifted; match uniqueID in live inventory.
+		-- Do not dirty/rebuild the catalog every pending frame.
+		local wantUid = tonumber(entry.uniqueID)
+		if wantUid and type(data) == "table" then
+			for _, itemData in pairs(data) do
+				if type(itemData) == "table" and tonumber(itemData.uniqueID) == wantUid then
+					local foundCd, foundTotal = getItemCooldownInfo(itemData)
+					if foundCd > 0 then
+						cd = foundCd
+						if foundTotal > 0 then
+							total = foundTotal
+						end
+						break
+					end
+				end
 			end
 		end
 	end
@@ -2221,7 +2229,12 @@ function AP.OnUpdate(timePassed)
 	if not isFeatureEnabled() then
 		return
 	end
-	syncGcdFromHotbar()
+	-- Hotbar GCD sampling is 20 pcalls; skip it when AutoPotion cannot act.
+	local s = getSettings()
+	local inCombat = GameData and GameData.Player and GameData.Player.inCombat
+	if inCombat or s.combatOnly == false or m_pending ~= nil or m_queued ~= nil or m_fleeState ~= nil then
+		syncGcdFromHotbar()
+	end
 	local gcdClearNow = gcdReadyToFire()
 	local gcdJustCleared = gcdClearNow and not m_gcdReadyPrev
 	m_gcdReadyPrev = gcdClearNow

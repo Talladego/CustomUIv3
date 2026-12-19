@@ -2770,6 +2770,7 @@ function CustomUI.GroupIcons.OnUpdate(timePassed)
     end
 
     if next(m_pendingOutsiderClassifications) then
+        CustomUI.Perf.Begin("GI.OutsiderClassify")
         RegisterAllPartyWarbandMembersForPruning()
         local todo = m_pendingOutsiderClassifications
         m_pendingOutsiderClassifications = {}
@@ -2778,6 +2779,7 @@ function CustomUI.GroupIcons.OnUpdate(timePassed)
         end
         PruneTrackedOutsidersAgainstRoster()
         RefreshOutsiderDeathFlags()
+        CustomUI.Perf.End("GI.OutsiderClassify")
     elseif m_pendingOutsiderHealthRefresh then
         RefreshOutsiderDeathFlags()
     end
@@ -2824,6 +2826,7 @@ function CustomUI.GroupIcons.OnUpdate(timePassed)
     m_rosterValidateElapsed = m_rosterValidateElapsed + dt
     if m_rosterValidateElapsed >= c_ROSTER_WID_VALIDATE_INTERVAL then
         m_rosterValidateElapsed = 0
+        CustomUI.Perf.Begin("GI.RosterValidate")
         ValidateRosterIconWorldObjects()
         if CheckRosterWorldObjChanges() then
             m_needsRefreshAll = true
@@ -2832,6 +2835,7 @@ function CustomUI.GroupIcons.OnUpdate(timePassed)
             ClearOutsiderDeadFromScenarioHealth()
         end
         RefreshRosterDeathOverlays()
+        CustomUI.Perf.End("GI.RosterValidate")
     end
 end
 

@@ -258,15 +258,15 @@ end
 --- Called from CustomUI global update while post-reload retries remain.
 function CustomUI.PlayerPetWindow.OnGlobalUpdate(timePassed)
     if m_reloadResyncRemaining <= 0 then
-        return
+        return false
     end
     if not m_enabled then
         m_reloadResyncRemaining = 0
-        return
+        return false
     end
     m_reloadResyncElapsed = m_reloadResyncElapsed + (timePassed or 0)
     if m_reloadResyncElapsed < c_RELOAD_RESYNC_INTERVAL then
-        return
+        return false
     end
     m_reloadResyncElapsed = 0
     m_reloadResyncRemaining = m_reloadResyncRemaining - 1
@@ -277,6 +277,7 @@ function CustomUI.PlayerPetWindow.OnGlobalUpdate(timePassed)
     then
         m_reloadResyncRemaining = 0
     end
+    return true
 end
 
 function CustomUI.PlayerPetWindow.OnPetUpdated()

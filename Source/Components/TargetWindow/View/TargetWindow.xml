@@ -21,6 +21,18 @@
             </Size>
         </Label>
 
+        <!-- Hostile aggro % badge (top-left of portrait). maxchars 4 fits 100%. -->
+        <DynamicImage name="CustomUITargetAggroBadgeBackground" inherits="LevelBackgroundTemplate" handleinput="true" popable="false" layer="secondary">
+            <Size>
+                <AbsPoint x="31" y="32" />
+            </Size>
+        </DynamicImage>
+        <Label name="CustomUITargetAggroBadgeText" font="font_heading_rank" maxchars="4" textalign="center" autoresize="false" warnOnTextCropped="false" handleinput="true" popable="false" layer="popup">
+            <Size>
+                <AbsPoint x="31" y="32" />
+            </Size>
+        </Label>
+
         <Window name="CustomUITargetWindowTemplate" inherits="TargetUnitFrameAnchor" movable="false" savesettings="true">
             <EventHandlers>
                 <EventHandler event="OnShutdown" function="CustomUI.TargetWindow.OnShutdown" />

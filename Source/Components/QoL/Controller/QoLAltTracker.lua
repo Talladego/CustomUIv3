@@ -276,7 +276,9 @@ function AT.OnUpdate(timePassed)
 		if m_loginTimer <= 0 then
 			m_pendingLoginRescan = false
 			if data and type(data.FullLoginRescan) == "function" then
+				CustomUI.Perf.Begin("QoL.AltRescan")
 				data.FullLoginRescan()
+				CustomUI.Perf.End("QoL.AltRescan")
 			end
 		end
 	end
@@ -296,7 +298,9 @@ function AT.OnUpdate(timePassed)
 			m_inventoryRescanTimers[i] = m_inventoryRescanTimers[i] - timePassed
 			if m_inventoryRescanTimers[i] <= 0 then
 				if data and type(data.RescanPlayerLocs) == "function" then
+					CustomUI.Perf.Begin("QoL.AltRescan")
 					pcall(data.RescanPlayerLocs)
+					CustomUI.Perf.End("QoL.AltRescan")
 				end
 				table.remove(m_inventoryRescanTimers, i)
 			end

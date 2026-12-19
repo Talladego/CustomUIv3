@@ -97,7 +97,7 @@
                         <!-- Badges -->
                         <Window name="$parentBadges" >
                             <Size>
-                                <AbsPoint x="500" y="90" />
+                                <AbsPoint x="500" y="120" />
                             </Size>
                             <!-- README Pattern A: y = General(100) + gap(10). -->
                             <Anchors>
@@ -156,6 +156,30 @@
                                         <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabTarget.OnToggleBadge" />
                                     </EventHandlers>
                                 </Window>
+
+                                <Window name="$parentAggro" inherits="EA_LabelCheckButton">
+                                    <Anchors>
+                                        <Anchor point="bottomleft" relativePoint="topleft" relativeTo="$parentCareer">
+                                            <AbsPoint x="0" y="8" />
+                                        </Anchor>
+                                    </Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabTarget.OnToggleBadge" />
+                                    </EventHandlers>
+                                </Window>
+
+                                <Window name="$parentAggroWarning" inherits="EA_LabelCheckButton">
+                                    <Anchors>
+                                        <Anchor point="right" relativePoint="left" relativeTo="$parentAggro">
+                                            <AbsPoint x="0" y="0" />
+                                        </Anchor>
+                                    </Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabTarget.OnToggleAggroWarning" />
+                                    </EventHandlers>
+                                </Window>
                             </Windows>
                         </Window>
                         <!-- end Badges -->
@@ -165,13 +189,13 @@
                             <Size>
                                 <AbsPoint x="500" y="240" />
                             </Size>
-                            <!-- README Pattern A: y = General(100) + gap(10) + Badges(90) + gap(10) = 210. -->
+                            <!-- README Pattern A: y = General(100) + gap(10) + Badges(120) + gap(10) = 240. -->
                             <Anchors>
                                 <Anchor point="topleft" relativePoint="topleft">
-                                    <AbsPoint x="0" y="210" />
+                                    <AbsPoint x="0" y="240" />
                                 </Anchor>
                                 <Anchor point="topright" relativePoint="topright">
-                                    <AbsPoint x="0" y="210" />
+                                    <AbsPoint x="0" y="240" />
                                 </Anchor>
                             </Anchors>
                             <Windows>
@@ -322,13 +346,13 @@
                             <Size>
                                 <AbsPoint x="500" y="240" />
                             </Size>
-                            <!-- y = General(100) + gap(10) + Badges(90) + gap(10) + Hostile(240) + gap(10) = 460. README Pattern A — no sibling relativeTo. -->
+                            <!-- y = General(100) + gap(10) + Badges(120) + gap(10) + Hostile(240) + gap(10) = 490. README Pattern A — no sibling relativeTo. -->
                             <Anchors>
                                 <Anchor point="topleft" relativePoint="topleft">
-                                    <AbsPoint x="0" y="460" />
+                                    <AbsPoint x="0" y="490" />
                                 </Anchor>
                                 <Anchor point="topright" relativePoint="topright">
-                                    <AbsPoint x="0" y="460" />
+                                    <AbsPoint x="0" y="490" />
                                 </Anchor>
                             </Anchors>
                             <Windows>

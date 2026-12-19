@@ -214,7 +214,9 @@ function CustomUI.PlayerStatusWindow.TryPendingStockRehook()
     -- Only when Disable/Shutdown asked to restore and the stock window was missing.
     if m_stockPlayerRehookPending then
         RehookStockPlayerWindowHandlers()
+        return true
     end
+    return false
 end
 
 local MoraleLevelSliceMap = {

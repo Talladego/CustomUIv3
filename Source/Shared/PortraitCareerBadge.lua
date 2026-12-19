@@ -342,6 +342,18 @@ function Badge.LayoutTargetRankBadge(levelBackgroundWin, portraitFrameWin, isFri
     return Badge.LayoutBottomRight(levelBackgroundWin, portraitFrameWin, bottomY, Badge.RING_W, Badge.RING_H, 0)
 end
 
+--- Hostile portrait top-left (career sits top-right). Free corner for the aggro % badge.
+function Badge.LayoutTargetAggroBadge(aggroBackgroundWin, portraitFrameWin)
+    if aggroBackgroundWin == nil or portraitFrameWin == nil then
+        return false
+    end
+    if not DoesWindowExist(aggroBackgroundWin) or not DoesWindowExist(portraitFrameWin) then
+        return false
+    end
+    local topY = Badge.CornerYOffsetForPortraitFrame(portraitFrameWin, Badge.PORTRAIT_TOPLEFT_Y)
+    return Badge.LayoutTopLeft(aggroBackgroundWin, portraitFrameWin, topY, Badge.RING_W, Badge.RING_H, 0)
+end
+
 --- Opposite corner from LayoutTargetRankBadge (friendly: BR; hostile: BL).
 function Badge.LayoutTargetRenownBadge(renownBackgroundWin, portraitFrameWin, isFriendly)
     if renownBackgroundWin == nil or portraitFrameWin == nil then

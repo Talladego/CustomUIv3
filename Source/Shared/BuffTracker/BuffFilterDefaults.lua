@@ -122,6 +122,13 @@ function CustomUI.BuffTracker.EnsureTargetHUDSettings(settingsTable)
     )
     v.self = CustomUI.BuffTracker.EnsureTargetHUDSideSettings(v.self, nil)
 
+    if v.hostile.showAggroName == nil then
+        v.hostile.showAggroName = true
+    end
+    if v.aggroWarning == nil then
+        v.aggroWarning = true
+    end
+
     v.buffsHostile = nil
     v.buffsFriendly = nil
     v.buffs = nil

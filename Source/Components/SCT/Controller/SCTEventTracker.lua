@@ -136,6 +136,17 @@ function CustomUI.SCT.EventTracker:InitializeAnimationData(displayType)
 end
 
 function CustomUI.SCT.EventTracker:Update(elapsedTime)
+    local displayedEmpty = self.m_DisplayedEvents:Front() == nil
+    local pendingEmpty = self.m_PendingEvents:IsEmpty()
+    local throttleDepth = self._sctThrottleQueue and #self._sctThrottleQueue or 0
+    if displayedEmpty and pendingEmpty and throttleDepth == 0 then
+        -- Idle tracker: skip Begin so LibPerf can clear the trail.
+        self.m_CurrentScrollSpeed = math.max(
+            self.m_MinimumScrollSpeed,
+            self.m_CurrentScrollSpeed - self.m_ScrollAcceleration)
+        return
+    end
+
     CustomUI.Perf.Begin("SCT.Anim")
     local clearForPendingDispatch = true
 

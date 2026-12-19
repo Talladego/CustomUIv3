@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-    <UiMod name="CustomUI" version="1.4.27" date="2026-12-18">
+    <UiMod name="CustomUI" version="1.4.28" date="2026-12-19">
         <Author name="Talladego" email="" />
         <Description text="Modular Return of Reckoning UI replacement with built-in settings window (/cui), component toggles, and shared systems." />
         <VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
@@ -64,6 +64,9 @@
             <Dependency name="EASystem_DialogManager" optional="true" />
             <!-- TargetWindow renown badge: GraphQL character.renownRank via libquery_worker -->
             <Dependency name="LibQuery" optional="true" />
+            <!-- TargetWindow boss aggro: NPC_AGGRO channel-9 JSON (same feed as AggroMeter) -->
+            <Dependency name="ror_PacketHandling" optional="true" />
+            <Dependency name="json" optional="true" />
         </Dependencies>
         <Files>
             <File name="Source/CustomUI.lua" />
@@ -90,8 +93,10 @@
             <File name="Source/Components/TargetWindow/View/TargetWindow.xml" />
             <File name="Source/Components/PlayerStatusWindow/Controller/PlayerPetWindowController.lua" />
             <File name="Source/Components/PlayerStatusWindow/View/PlayerPetWindow.xml" />
+            <File name="Source/Components/TargetHUD/Controller/TargetHUDAggro.lua" />
             <File name="Source/Components/TargetHUD/Controller/TargetHUDController.lua" />
             <File name="Source/Components/TargetHUD/View/TargetHUD.xml" />
+            <File name="Source/Components/TargetHUD/View/TargetAggroAlert.xml" />
             <File name="Source/Components/GroupWindow/Controller/GroupWindowController.lua" />
             <File name="Source/Components/GroupWindow/View/GroupWindow.xml" />
             <File name="Source/Components/UnitFrames/Controller/UnitFramesEvents.lua" />

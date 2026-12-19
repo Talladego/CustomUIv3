@@ -2765,7 +2765,9 @@ function UnitFrames.Update(elapsedTime)
     -- Hover hits children (bars/icons); member-root OnMouseOver rarely fires. Use global hover + parent walk.
     -- Idle skip: no group visible and no active hover border — avoids MouseOverWindow reads + parent walks every frame.
     if m_mouseOverMemberWindow ~= nil or AnyCustomGroupWindowShowing() then
+        CustomUI.Perf.Begin("UF.Hover")
         SyncMouseOverBorderFromGlobalHover()
+        CustomUI.Perf.End("UF.Hover")
     end
 
     EnsureArchtypePacketListener()

@@ -6,6 +6,7 @@ local BADGE_CHECKBOX_KEYS = {
     BadgesCareer = "career",
     BadgesRank   = "rank",
     BadgesRenown = "renown",
+    BadgesAggro  = "aggro",
 }
 
 local function InitBuffTrackerSection(prefix)
@@ -61,6 +62,10 @@ function CustomUISettingsWindowTabTarget.Initialize()
     ButtonSetCheckButtonFlag(badges .. "RankButton", true)
     LabelSetText(badges .. "RenownLabel", L"Renown Badge")
     ButtonSetCheckButtonFlag(badges .. "RenownButton", true)
+    LabelSetText(badges .. "AggroLabel", L"Aggro Badge")
+    ButtonSetCheckButtonFlag(badges .. "AggroButton", true)
+    LabelSetText(badges .. "AggroWarningLabel", L"Aggro Warning")
+    ButtonSetCheckButtonFlag(badges .. "AggroWarningButton", true)
 
     local btH = CustomUISettingsWindowTabTarget.contentsName .. "BuffTrackerHostile"
     local btF = CustomUISettingsWindowTabTarget.contentsName .. "BuffTrackerFriendly"
@@ -78,6 +83,8 @@ function CustomUISettingsWindowTabTarget.UpdateSettings()
     ButtonSetPressedFlag(badges .. "CareerButton", badgeCfg.career ~= false)
     ButtonSetPressedFlag(badges .. "RankButton", badgeCfg.rank ~= false)
     ButtonSetPressedFlag(badges .. "RenownButton", badgeCfg.renown ~= false)
+    ButtonSetPressedFlag(badges .. "AggroButton", badgeCfg.aggro ~= false)
+    ButtonSetPressedFlag(badges .. "AggroWarningButton", CustomUI.TargetWindow.GetSettings().aggroWarning ~= false)
 
     local btH = CustomUISettingsWindowTabTarget.contentsName .. "BuffTrackerHostile"
     local btF = CustomUISettingsWindowTabTarget.contentsName .. "BuffTrackerFriendly"
@@ -94,6 +101,7 @@ function CustomUISettingsWindowTabTarget.ApplyCurrent()
     for suffix, key in pairs(BADGE_CHECKBOX_KEYS) do
         badgeCfg[key] = ButtonGetPressedFlag(prefix .. suffix .. "Button") == true
     end
+    CustomUI.TargetWindow.GetSettings().aggroWarning = ButtonGetPressedFlag(prefix .. "BadgesAggroWarningButton") == true
     if type(CustomUI.TargetWindow.ApplyBadgeSettings) == "function" then
         CustomUI.TargetWindow.ApplyBadgeSettings()
     end
@@ -113,6 +121,10 @@ function CustomUISettingsWindowTabTarget.OnBuffFilterChanged()
 end
 
 function CustomUISettingsWindowTabTarget.OnToggleBadge()
+    EA_LabelCheckButton.Toggle()
+end
+
+function CustomUISettingsWindowTabTarget.OnToggleAggroWarning()
     EA_LabelCheckButton.Toggle()
 end
 

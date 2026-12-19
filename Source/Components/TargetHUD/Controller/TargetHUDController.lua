@@ -1019,15 +1019,16 @@ end
 
 function CustomUI.TargetHUD.OnGlobalUpdate(timePassed)
     if not m_enabled then
-        return
+        return false
     end
+    local didWork = false
 
     local hud = m_sides.self
     if not hud then
-        return
+        return didWork
     end
     if not SideSettingsActive(CustomUI.TargetHUD.GetSideSettings("self")) then
-        return
+        return didWork
     end
 
     if m_selfAttachGraceTimer > 0 then
@@ -1036,7 +1037,7 @@ function CustomUI.TargetHUD.OnGlobalUpdate(timePassed)
 
     local wid = GetPlayerWorldObjNum()
     if wid == 0 then
-        return
+        return didWork
     end
 
     local windowName = hud.windowName
@@ -1045,14 +1046,16 @@ function CustomUI.TargetHUD.OnGlobalUpdate(timePassed)
     local graceRetry = m_selfAttachGraceTimer > 0
 
     if not needsAttach and not graceRetry then
-        return
+        return didWork
     end
 
     m_selfAttachPollTimer = m_selfAttachPollTimer - timePassed
     if needsAttach or m_selfAttachPollTimer <= 0 then
         m_selfAttachPollTimer = c_SELF_ATTACH_POLL_INTERVAL
         RefreshSelfHUDFromCache(hud, true)
+        didWork = true
     end
+    return didWork
 end
 
 ----------------------------------------------------------------

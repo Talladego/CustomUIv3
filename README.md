@@ -2,7 +2,16 @@
 
 CustomUI is a modular Return of Reckoning addon that replaces and enhances stock UI components behind a single settings surface and slash-command workflow.
 
-**Version:** CustomUI `1.4.27` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+**Version:** CustomUI `1.4.28` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+
+**1.4.28**
+
+- Hostile TargetWindow shows your boss threat percent on the portrait (AggroMeter `NPC_AGGRO:` feed). Toggles: `/cui` → Target → **Aggro Badge** / **Aggro Warning**.
+- LibPerf trails skip idle frames, and CustomUI no longer raises a saved `/libperf` threshold to 250 ms on load.
+
+**1.4.27**
+
+- AutoFPS is gone on the 64-bit client. Travel contested coloring no longer needs the SoR addon. QoL AutoPotion, mouseover renown, session RP/XP restore fixes, and SCT combat-chat gap-fill.
 
 **1.4.26**
 
@@ -69,7 +78,7 @@ Optional: enable **LibPerf** for frametime hitch breadcrumbs (`/libperf CustomUI
 | Component | Replaces | Status |
 |---|---|---|
 | `PlayerStatusWindow` | `ea_playerstatuswindow` | ✅ Implemented, `DefaultEnabled = false` — portrait badges (career / rank / renown / influence), stock XP·RP·PQ influence bar hide when matching badges are on |
-| `TargetWindow` | `ea_targetwindow` (hostile + friendly slots) | ✅ Implemented, `DefaultEnabled = false` — HP% overlay; optional LibQuery renown badge on player targets |
+| `TargetWindow` | `ea_targetwindow` (hostile + friendly slots) | ✅ Implemented, `DefaultEnabled = false` — HP% overlay; optional LibQuery renown badge on player targets; hostile boss aggro % badge on the portrait |
 | `PlayerPetWindow` | `PetHealthWindow` in `ea_careerresourceswindow` | ✅ Implemented helper component, not registered separately in `/customui components` |
 | `GroupWindow` | `ea_groupwindow` | ✅ Implemented, `DefaultEnabled = false` — optional LibQuery renown badge on member portraits |
 | `TargetHUD` | — (world-attached HUDs: hostile, friendly, and self) | ✅ Implemented, `DefaultEnabled = false` — HP% on `HealthBarBarText`; player names show `Name (level/renown)` |
@@ -90,6 +99,8 @@ Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via
 ### TargetWindow / GroupWindow renown badge
 
 Friendly/hostile target frames and Group member portraits can show a renown rank badge opposite the career-rank corner (group / friendly target: BR; hostile target: BL). Rank comes from optional **LibQuery** (`GetCharacterRenownRank` → waremu GraphQL `character.renownRank` via `libquery_worker`); without LibQuery or the worker the badge stays hidden. A cache hit is not refetched. While a lookup for the same player is still in flight, the last shown rank stays up instead of clearing on each resync. Session-only in-memory cache (no SavedVariables). The stock **mouseover** tooltip also requests the same cache and paints `level/renown` on the rank circle for player hovers. Toggle under `/cui` → Target / Group → **Renown Badge**.
+
+Hostile bosses (Champion/Hero/Lord) reuse the server `NPC_AGGRO:` channel-9 JSON (same feed as AggroMeter). When the packet `oid` matches the live hostile target and is fresh (3s), your threat as a percent of the top holder (same ratio AggroMeter uses) is drawn on a portrait badge at the hostile target window top-left. The badge shows the percent (`87%`) color-coded by role: non-tanks go green → yellow → orange → red as threat climbs; tanks use the reverse so holding top stays green. Hover shows the top hate holder. Center-screen warnings are role-aware via `CustomUI.Archetypes`: non-tanks see **You have aggro** on becoming top; tanks see **Aggro lost: name** when they drop off top. Toggles: `/cui` → Target → **Aggro Badge** / **Aggro Warning**. `ror_PacketHandling` is exclusive, so CustomUI chain-wraps an existing `NPC_AGGRO:` owner (AggroMeter) instead of replacing it. The world TargetHUD is a poor surface for this readout because tall bosses push the overlay off-screen.
 
 | Badge | Shows | Yellow nag (left) | Hides stock bar when badge on |
 |-------|--------|-------------------|-------------------------------|
@@ -404,7 +415,7 @@ CustomUI/
 | `StockProgressBars.lua` | **Current** | Hides stock XP / Renown / PQ Influence bars while matching PlayerStatus badges are enabled. |
 | `BuffTracker/` (`BuffTracker.lua`, `BuffTrackerLayout.lua`, `BuffTrackerRules.lua`, `BuffTrackerGrouping.lua`, `BuffFilterDefaults.lua`, `BuffGroups.lua`, `BuffLists.lua`) | **Current** | Core buff list behavior, helper splits, and shared filter defaults for trackers used by `PlayerStatusWindow`, `TargetWindow` (via `TargetFrame`), `GroupWindow`, and `TargetHUD`. |
 | `TargetPresence.lua` | **Current** | Shared target cache owner for `TargetWindow` + `TargetHUD`, including transient-gap holds and shared refresh coordination. |
-| `UnitFrame/TargetFrame.lua` | **Current** | Stock `TargetUnitFrame` subclass with `CustomUI.BuffTracker`, HP% overlay, and tier portrait skulls; used only by **TargetWindow**. |
+| `UnitFrame/TargetFrame.lua` | **Current** | Stock `TargetUnitFrame` subclass with `CustomUI.BuffTracker`, HP% overlay, tier portrait skulls, and the hostile aggro % badge; used only by **TargetWindow**. |
 
 All of the above are loaded from `CustomUI.mod` on the main path and are required for shipped components.
 

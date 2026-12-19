@@ -23,22 +23,10 @@ CustomUI.PerfCounters = CustomUI.PerfCounters or
 
 -- Optional LibPerf hitch breadcrumbs; control via /libperf CustomUI …
 -- (CustomUI.Perf was previously the call-counter table; that lives in PerfCounters now.)
-local c_LIBPERF_CAPTURE_FLOOR_MS = 250
 if LibPerf and type(LibPerf.Scope) == "function" then
     local Perf = LibPerf.Scope("CustomUI")
-    local thr = 0
-    if type(Perf.GetThreshold) == "function" then
-        thr = tonumber(Perf.GetThreshold()) or 0
-    elseif type(Perf.GetFrameThreshold) == "function" then
-        thr = tonumber(Perf.GetFrameThreshold()) or 0
-    end
-    if thr > 0 and thr < c_LIBPERF_CAPTURE_FLOOR_MS then
-        if type(Perf.SetThreshold) == "function" then
-            Perf.SetThreshold(c_LIBPERF_CAPTURE_FLOOR_MS)
-        elseif type(Perf.SetFrameThreshold) == "function" then
-            Perf.SetFrameThreshold(c_LIBPERF_CAPTURE_FLOOR_MS)
-        end
-    end
+    -- Do not raise a saved /libperf threshold. LibPerf persists it; a 250ms
+    -- floor here overwrote a lower saved threshold on every reload.
     CustomUI.Perf = Perf
 else
     CustomUI.Perf = {
@@ -51,7 +39,7 @@ end
 CustomUI.Name = "CustomUI"
 -- Semver (MAJOR.MINOR.PATCH), matching RedAlert / ScenarioBalance / DungeonCoach.
 -- One addon version for the whole modular package; components are toggles, not separately versioned releases.
-CustomUI.Version = "1.4.27"
+CustomUI.Version = "1.4.28"
 CustomUI.SlashCommands = CustomUI.SlashCommands or { "customui", "cui" }
 CustomUI.Components = CustomUI.Components or {}
 CustomUI.ComponentOrder = CustomUI.ComponentOrder or {}
@@ -396,7 +384,7 @@ function CustomUI.PrintMessage(message)
         message = towstring(message)
     end
 
-    if type(message) ~= "wstring" then
+    if type(message) ~= "wstring" and type(message) ~= "string" then
         return
     end
 
@@ -423,7 +411,7 @@ function CustomUI.SCTLog(message)
     if type(message) == "string" then
         message = towstring(message)
     end
-    if type(message) ~= "wstring" then
+    if type(message) ~= "wstring" and type(message) ~= "string" then
         return
     end
     local dfn = CustomUI.GetClientDebugLog()
@@ -1242,6 +1230,7 @@ local ROOT_WINDOW_NAMES = {
     "CustomUIFriendlyTargetWindow",
     "CustomUIHostileTargetHUD",
     "CustomUIFriendlyTargetHUD",
+    "CustomUITargetAggroAlert",
     "CustomUIGroupWindow",
     -- UnitFrames groups before Root: Root OnInitialize calls UnitFrames.InitializeWindow and
     -- needs Group1–6 to exist for LayoutEditor.RegisterWindow.
@@ -1267,35 +1256,55 @@ local ROOT_WINDOW_NAMES = {
 local originalUpdateFromClient = nil
 local g_updateFromClientWrapper = nil
 
+local function ChildDidWork(result)
+    return result == true
+end
+
 function CustomUI.OnGlobalUpdate(timePassed)
     CustomUI.PerfEndFrame(timePassed)
     CustomUI.TargetUpdateFlag = false
     local didWork = false
     if type(CustomUI.TargetPresence) == "table"
         and type(CustomUI.TargetPresence.OnGlobalUpdate) == "function" then
-        didWork = true
-        CustomUI.TargetPresence.OnGlobalUpdate(timePassed)
+        if ChildDidWork(CustomUI.TargetPresence.OnGlobalUpdate(timePassed)) then
+            didWork = true
+        end
     end
     if type(CustomUI.TargetHUD) == "table"
         and type(CustomUI.TargetHUD.OnGlobalUpdate) == "function" then
-        didWork = true
-        CustomUI.TargetHUD.OnGlobalUpdate(timePassed)
+        if ChildDidWork(CustomUI.TargetHUD.OnGlobalUpdate(timePassed)) then
+            didWork = true
+        end
     end
     if type(CustomUI.SmartAssist) == "table"
         and type(CustomUI.SmartAssist.OnUpdate) == "function" then
-        CustomUI.SmartAssist.OnUpdate(timePassed)
+        if ChildDidWork(CustomUI.SmartAssist.OnUpdate(timePassed)) then
+            didWork = true
+        end
     end
     if type(CustomUI.TargetWindow) == "table"
         and type(CustomUI.TargetWindow.TryPendingStockRehook) == "function" then
-        CustomUI.TargetWindow.TryPendingStockRehook()
+        if ChildDidWork(CustomUI.TargetWindow.TryPendingStockRehook()) then
+            didWork = true
+        end
+    end
+    if type(CustomUI.TargetWindow) == "table"
+        and type(CustomUI.TargetWindow.OnGlobalUpdate) == "function" then
+        if ChildDidWork(CustomUI.TargetWindow.OnGlobalUpdate(timePassed)) then
+            didWork = true
+        end
     end
     if type(CustomUI.PlayerStatusWindow) == "table"
         and type(CustomUI.PlayerStatusWindow.TryPendingStockRehook) == "function" then
-        CustomUI.PlayerStatusWindow.TryPendingStockRehook()
+        if ChildDidWork(CustomUI.PlayerStatusWindow.TryPendingStockRehook()) then
+            didWork = true
+        end
     end
     if type(CustomUI.PlayerPetWindow) == "table"
         and type(CustomUI.PlayerPetWindow.OnGlobalUpdate) == "function" then
-        CustomUI.PlayerPetWindow.OnGlobalUpdate(timePassed)
+        if ChildDidWork(CustomUI.PlayerPetWindow.OnGlobalUpdate(timePassed)) then
+            didWork = true
+        end
     end
     if didWork then
         CustomUI.Perf.Mark("CUI.Global")

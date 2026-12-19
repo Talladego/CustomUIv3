@@ -53,7 +53,7 @@ local function stripCharName(name)
 		return narrow(name)
 	end
 	if type(wstring.match) == "function" then
-		local stripped = wstring.match(name, L"([^\^]+).*")
+		local stripped = wstring.match(name, L"([^^]+).*")
 		if stripped ~= nil then
 			return narrow(stripped)
 		end

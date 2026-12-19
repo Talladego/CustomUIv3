@@ -175,7 +175,7 @@ local function stripCharName(name)
         return narrowName(name)
     end
     if type(wstring) == "table" and type(wstring.match) == "function" then
-        local stripped = wstring.match(name, L"([^\^]+).*")
+        local stripped = wstring.match(name, L"([^^]+).*")
         if stripped ~= nil then
             return narrowName(stripped)
         end
@@ -1298,12 +1298,32 @@ local function buildZoneInfluenceDescription(influenceData)
             { influenceData.npcName, zoneName }
         )
     end
-    if type(GetZoneName) == "function" and type(GetZoneAreaName) == "function" then
+    if type(GetZoneName) == "function" then
         local zoneName = GetZoneName(influenceData.zoneNum)
-        local areaName = GetZoneAreaName(influenceData.zoneNum, influenceData.zoneAreaNum)
+        local areaName = nil
+        local zoneNum = tonumber(influenceData.zoneNum)
+        -- Zone 103 has no client area-name string table; GetZoneAreaName can error or return nil.
+        if zoneNum ~= 103 and type(GetZoneAreaName) == "function" then
+            local okArea, areaValue = tryCall(
+                "buildZoneInfluenceDescription.GetZoneAreaName",
+                GetZoneAreaName,
+                influenceData.zoneNum,
+                influenceData.zoneAreaNum
+            )
+            if okArea then
+                areaName = areaValue
+            end
+        end
+        if wstringNonEmpty(areaName) and areaName ~= "" then
+            return GetStringFormat(
+                StringTables.Default.TEXT_PQ_TRACKER_INFLUENCE_BAR,
+                { influenceData.npcName, areaName, zoneName or L"" }
+            )
+        end
+        -- Area name missing: use the zone-only RvR bar format so GetStringFormat never sees nil.
         return GetStringFormat(
-            StringTables.Default.TEXT_PQ_TRACKER_INFLUENCE_BAR,
-            { influenceData.npcName, areaName, zoneName }
+            StringTables.Default.TEXT_PQ_TRACKER_INFLUENCE_RVR_BAR,
+            { influenceData.npcName, zoneName or L"" }
         )
     end
     return nil

@@ -164,6 +164,13 @@ local function narrowName(value)
 end
 
 local function stripCharName(name)
+    if type(name) == "string" then
+        local stripped = string.match(name, "([^^]+).*")
+        if stripped ~= nil then
+            return narrowName(stripped)
+        end
+        return narrowName(name)
+    end
     if type(name) ~= "wstring" then
         return narrowName(name)
     end

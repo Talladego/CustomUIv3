@@ -42,11 +42,18 @@ local function narrow(value)
 end
 
 local function stripCharName(name)
+	if type(name) == "string" then
+		local stripped = string.match(name, "([^^]+).*")
+		if stripped ~= nil then
+			return narrow(stripped)
+		end
+		return narrow(name)
+	end
 	if type(name) ~= "wstring" then
 		return narrow(name)
 	end
 	if type(wstring.match) == "function" then
-		local stripped = wstring.match(name, L"([^\^]+).*")
+		local stripped = wstring.match(name, L"([^^]+).*")
 		if stripped ~= nil then
 			return narrow(stripped)
 		end

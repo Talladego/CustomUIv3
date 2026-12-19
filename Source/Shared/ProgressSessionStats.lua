@@ -446,9 +446,13 @@ local function TryRestore()
     local xe, xn, xr = ReadXpSample()
     if xe ~= nil then
         if hasXpBase and tonumber(saved.xpLastRank) ~= nil and xr ~= nil and xr ~= tonumber(saved.xpLastRank) then
-            m_xp.lastEarned = xe
-            m_xp.lastNeeded = xn
-            m_xp.lastRank = xr
+            -- Rank-up across a crash: adopt the live bar, but ignore load-time stubs
+            -- (earned=0, rank=0, needed>1000) so they cannot replace a valid baseline.
+            if SampleReady(xe, xn, false) then
+                m_xp.lastEarned = xe
+                m_xp.lastNeeded = xn
+                m_xp.lastRank = xr
+            end
         else
             ApplySample(m_xp, xe, xn, xr, false)
         end
@@ -456,9 +460,11 @@ local function TryRestore()
     local re, rn, rr = ReadRpSample()
     if re ~= nil then
         if hasRpBase and tonumber(saved.rpLastRank) ~= nil and rr ~= nil and rr ~= tonumber(saved.rpLastRank) then
-            m_rp.lastEarned = re
-            m_rp.lastNeeded = rn
-            m_rp.lastRank = rr
+            if SampleReady(re, rn, true) then
+                m_rp.lastEarned = re
+                m_rp.lastNeeded = rn
+                m_rp.lastRank = rr
+            end
         else
             ApplySample(m_rp, re, rn, rr, true)
         end

@@ -278,7 +278,11 @@ function Travel.OnOpenZoneChat(updateType, filterType)
 	if type(TextLogGetNumEntries) ~= "function" or type(TextLogGetEntry) ~= "function" then
 		return
 	end
-	local _, _, text = TextLogGetEntry("Chat", TextLogGetNumEntries("Chat") - 1)
+	local n = TextLogGetNumEntries("Chat")
+	if type(n) ~= "number" or n < 1 then
+		return
+	end
+	local _, _, text = TextLogGetEntry("Chat", n - 1)
 	NoteOpenPacket(tostring(text))
 end
 

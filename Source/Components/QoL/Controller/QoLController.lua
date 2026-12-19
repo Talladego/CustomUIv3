@@ -58,6 +58,23 @@ local DEFAULT_SETTINGS = {
 		trackGold = true,
 		pruneStaleDays = 30,
 	},
+	autoPotion = {
+		-- Opt-in: automatic potion use from bags (independent of AutoPot/PotionBar).
+		enabled = false,
+		combatOnly = true,
+		useInRvr = true,
+		useInPve = false,
+		pveConserveWithHealer = true,
+		fleeOverride = true,
+		useHeal = true,
+		useHot = true,
+		useShield = true,
+		useAp = true,
+		chatAnnounce = false,
+		screenAlert = true,
+		-- Decision traces to uilog (LogLuaMessage DEBUG) for selection analysis.
+		decisionLog = true,
+	},
 }
 
 QoL.SCORE_DIFF_OPTIONS = { 50, 100, 150, 200, 250 }
@@ -74,6 +91,7 @@ local FEATURE_LABELS = {
 	altTracker = L"AltTracker",
 	actionOnDown = L"Action on down",
 	oneClickGtAoe = L"One-click ground target",
+	autoPotion = L"AutoPotion",
 }
 
 local m_lastFeatureState = {
@@ -87,6 +105,7 @@ local m_lastFeatureState = {
 	altTracker = nil,
 	actionOnDown = nil,
 	oneClickGtAoe = nil,
+	autoPotion = nil,
 }
 
 function QoL.PrintSubFeatureMessage(featureName, message)
@@ -117,6 +136,7 @@ local function seedFeatureState(settings)
 	m_lastFeatureState.altTracker = settings.altTracker.enabled == true
 	m_lastFeatureState.actionOnDown = settings.actionOnDown.enabled == true
 	m_lastFeatureState.oneClickGtAoe = settings.oneClickGtAoe.enabled == true
+	m_lastFeatureState.autoPotion = settings.autoPotion.enabled == true
 end
 
 local function announceFeatureStateIfChanged(key, enabled)
@@ -177,6 +197,7 @@ local function NeedsDriver()
 		or s.autoSurrender.enabled == true
 		or s.altTracker.enabled == true
 		or s.zoneQuests.enabled == true
+		or s.autoPotion.enabled == true
 end
 
 function QoL.SyncSubFeatures(announceChanges)
@@ -191,6 +212,7 @@ function QoL.SyncSubFeatures(announceChanges)
 	local ALT = CustomUI.QoL.AltTracker
 	local BCS = CustomUI.QoL.ButtonClickSound
 	local ACT = CustomUI.QoL.ActionButtons
+	local APO = CustomUI.QoL.AutoPotion
 
 	if s.redAlert.enabled then
 		RA.Enable()
@@ -287,6 +309,17 @@ function QoL.SyncSubFeatures(announceChanges)
 		end
 	end
 
+	if APO then
+		if s.autoPotion.enabled then
+			APO.Enable()
+		else
+			APO.Disable()
+		end
+		if announceChanges == true then
+			announceFeatureStateIfChanged("autoPotion", s.autoPotion.enabled == true)
+		end
+	end
+
 	if announceChanges ~= true then
 		seedFeatureState(s)
 	end
@@ -307,6 +340,9 @@ function QoL.OnUpdate(timePassed)
 	if CustomUI.QoL.ZoneQuests and type(CustomUI.QoL.ZoneQuests.OnUpdate) == "function" then
 		CustomUI.QoL.ZoneQuests.OnUpdate(timePassed)
 	end
+	if CustomUI.QoL.AutoPotion and type(CustomUI.QoL.AutoPotion.OnUpdate) == "function" then
+		CustomUI.QoL.AutoPotion.OnUpdate(timePassed)
+	end
 end
 
 function QoL.OnSettingsChanged()
@@ -325,6 +361,7 @@ function QoL.InitializeSubModules()
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Initialize() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Initialize() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Initialize() end
+	if CustomUI.QoL.AutoPotion then CustomUI.QoL.AutoPotion.Initialize() end
 	seedFeatureState()
 end
 
@@ -349,6 +386,7 @@ function QoL.DisableSubModules()
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Disable() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Disable() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Disable() end
+	if CustomUI.QoL.AutoPotion then CustomUI.QoL.AutoPotion.Disable() end
 	m_lastFeatureState.redAlert = false
 	m_lastFeatureState.autoSurrender = false
 	m_lastFeatureState.rezzAccept = false
@@ -359,6 +397,7 @@ function QoL.DisableSubModules()
 	m_lastFeatureState.altTracker = false
 	m_lastFeatureState.actionOnDown = false
 	m_lastFeatureState.oneClickGtAoe = false
+	m_lastFeatureState.autoPotion = false
 	SetDriverShowing(false)
 end
 
@@ -373,6 +412,7 @@ function QoL.ShutdownSubModules()
 	if CustomUI.QoL.AltTracker then CustomUI.QoL.AltTracker.Shutdown() end
 	if CustomUI.QoL.ButtonClickSound then CustomUI.QoL.ButtonClickSound.Shutdown() end
 	if CustomUI.QoL.ActionButtons then CustomUI.QoL.ActionButtons.Shutdown() end
+	if CustomUI.QoL.AutoPotion then CustomUI.QoL.AutoPotion.Shutdown() end
 	SetDriverShowing(false)
 end
 

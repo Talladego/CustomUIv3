@@ -427,6 +427,116 @@
                             </Windows>
                         </Window>
 
+                        <Window name="$parentAutoPotion" >
+                            <Size><AbsPoint x="500" y="520" /></Size>
+                            <Anchors>
+                                <Anchor point="topleft" relativePoint="topleft"><AbsPoint x="0" y="2000"/></Anchor>
+                                <Anchor point="topright" relativePoint="topright"><AbsPoint x="0" y="2000"/></Anchor>
+                            </Anchors>
+                            <Windows>
+                                <FullResizeImage name="$parentBackground" inherits="SettingsSectionBackground" />
+                                <Label name="$parentTitle" inherits="EA_Settings_SectionTitle">
+                                    <Size><AbsPoint x="400" y="25" /></Size>
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="10" y="10" /></Anchor></Anchors>
+                                </Label>
+                                <Window name="$parentEnabled" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="40" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionEnabled" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentCombatOnly" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="72" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionCombatOnly" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseInRvr" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="104" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseInRvr" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseInPve" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="136" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseInPve" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentConserveHealer" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="168" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionConserveHealer" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentFleeOverride" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="200" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionFlee" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseHeal" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="232" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseHeal" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseHot" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="264" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseHot" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseShield" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="296" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseShield" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentUseAp" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="328" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionUseAp" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentChatAnnounce" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="360" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionChatAnnounce" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentScreenAlert" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="392" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionScreenAlert" />
+                                    </EventHandlers>
+                                </Window>
+                                <Window name="$parentDecisionLog" inherits="EA_LabelCheckButtonWide">
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="424" /></Anchor></Anchors>
+                                    <EventHandlers>
+                                        <EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+                                        <EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabQoL.OnToggleAutoPotionDecisionLog" />
+                                    </EventHandlers>
+                                </Window>
+                                <Label name="$parentInfo" font="font_default_text_small" wordwrap="true" textalign="left" maxchars="512">
+                                    <Size><AbsPoint x="430" y="56" /></Size>
+                                    <Anchors><Anchor point="topleft" relativePoint="topleft"><AbsPoint x="45" y="456" /></Anchor></Anchors>
+                                </Label>
+                            </Windows>
+                        </Window>
+
                     </Windows>
                 </Window>
             </Windows>

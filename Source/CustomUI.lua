@@ -51,7 +51,7 @@ end
 CustomUI.Name = "CustomUI"
 -- Semver (MAJOR.MINOR.PATCH), matching RedAlert / ScenarioBalance / DungeonCoach.
 -- One addon version for the whole modular package; components are toggles, not separately versioned releases.
-CustomUI.Version = "1.4.26"
+CustomUI.Version = "1.4.27"
 CustomUI.SlashCommands = CustomUI.SlashCommands or { "customui", "cui" }
 CustomUI.Components = CustomUI.Components or {}
 CustomUI.ComponentOrder = CustomUI.ComponentOrder or {}
@@ -615,7 +615,7 @@ function CustomUI.PrintPerfReport()
 end
 
 function CustomUI.PrintHelp()
-    CustomUI.PrintMessage(L"Commands: /customui, /customui status, /customui components, /customui enable <name>, /customui disable <name>, /customui toggle <name>, /customui autofps, /customui clear icon cache, /customui followmacro, /customui perf [on|off|reset], /customui help")
+    CustomUI.PrintMessage(L"Commands: /customui, /customui status, /customui components, /customui enable <name>, /customui disable <name>, /customui toggle <name>, /customui clear icon cache, /customui followmacro, /customui perf [on|off|reset], /customui help")
     CustomUI.PrintMessage(L"Hitch log: /libperf CustomUI on 250 (needs LibPerf; logs/libperf_CustomUI.log)")
 end
 
@@ -951,15 +951,6 @@ function CustomUI.HandleSlashCommand(input)
         return
     end
 
-    if command == "autofps" then
-        if CustomUI.AutoFPS and type(CustomUI.AutoFPS.PrintStatus) == "function" then
-            CustomUI.AutoFPS.PrintStatus()
-        else
-            CustomUI.PrintMessage(L"AutoFPS is not loaded.")
-        end
-        return
-    end
-
     if command == "perf" then
         local arg = string.lower(string.gsub((argument or ""):match("^%s*(.-)%s*$") or "", "%s+", " "))
         if arg == "on" then
@@ -1266,7 +1257,6 @@ local ROOT_WINDOW_NAMES = {
     "CustomUIGroupIconsDriver",
     "CustomUIKillTrackerWindow",
     "CustomUIKillTrackerScoreWindow",
-    "CustomUIAutoFPSDriver",
     "CustomUIQoLDriver",
     "CustomUIQoLTravelWindow",
     "CustomUIMacroWindow",
@@ -1386,6 +1376,11 @@ function CustomUI.Initialize()
     CustomUI.RegisterFollowLeaderHandlers()
     CustomUI.RefreshFollowLeaderMacro()
     CustomUI.InitializeComponents()
+    if type(CustomUI.TargetRenownLookup) == "table"
+        and type(CustomUI.TargetRenownLookup.InstallMouseOverHook) == "function"
+    then
+        CustomUI.TargetRenownLookup.InstallMouseOverHook()
+    end
     if type(CustomUI.SmartAssist) == "table" and type(CustomUI.SmartAssist.Initialize) == "function" then
         CustomUI.SmartAssist.Initialize()
     end

@@ -209,3 +209,146 @@ function Lookup.Request(unitId, entityId, rawName, callback)
     end, { consumer = "CustomUI" })
     return true
 end
+
+----------------------------------------------------------------
+-- Stock mouseover tooltip (ea_mouseovertargetwindow)
+-- LibQuery renown on hover — same cache as hard-target badges /
+-- TargetHUD. Level circle shows battleLevel/renown when known.
+----------------------------------------------------------------
+
+local m_mouseOverHooked = false
+local m_origShowAndUpdateForNonStatic = nil
+
+local function FormatMouseOverLevelText(battleLevel, renownRank)
+    local text = L"" .. (tonumber(battleLevel) or 0)
+    if renownRank ~= nil then
+        text = text .. L"/" .. towstring(renownRank)
+    end
+    return text
+end
+
+local function PaintMouseOverLevel(frame, battleLevel, renownRank)
+    if frame == nil then
+        return
+    end
+    local levelTextName = frame:GetName() .. "LevelText"
+    if not DoesWindowExist(levelTextName) then
+        return
+    end
+    LabelSetText(levelTextName, FormatMouseOverLevelText(battleLevel, renownRank))
+end
+
+local function SyncMouseOverRenown(frame, unitId)
+    if frame == nil or unitId == nil then
+        return
+    end
+
+    local battleLevel = 0
+    if type(TargetInfo.UnitBattleLevel) == "function" then
+        battleLevel = tonumber(TargetInfo:UnitBattleLevel(unitId)) or 0
+    elseif type(TargetInfo.UnitLevel) == "function" then
+        battleLevel = tonumber(TargetInfo:UnitLevel(unitId)) or 0
+    end
+    frame.m_RenownBattleLevel = battleLevel
+
+    if frame.m_IsAStaticObject or not Lookup.IsPlayerUnit(unitId) then
+        frame.m_RenownEntityId = 0
+        frame.m_RenownQueryName = nil
+        frame.m_RenownShownRank = nil
+        return
+    end
+
+    local entityId = 0
+    if type(TargetInfo.UnitEntityId) == "function" then
+        entityId = tonumber(TargetInfo:UnitEntityId(unitId)) or 0
+    end
+
+    local unitType = type(TargetInfo.UnitType) == "function" and TargetInfo:UnitType(unitId) or nil
+    local isSelf = SystemData
+        and SystemData.TargetObjectType
+        and unitType == SystemData.TargetObjectType.SELF
+    if isSelf then
+        local renown = GameData and GameData.Player and GameData.Player.Renown
+        local rank = renown and tonumber(renown.curRank) or nil
+        frame.m_RenownEntityId = entityId
+        frame.m_RenownQueryName = nil
+        frame.m_RenownShownRank = rank
+        PaintMouseOverLevel(frame, battleLevel, rank)
+        return
+    end
+
+    local rawName = nil
+    if type(TargetInfo.UnitName) == "function" then
+        rawName = TargetInfo:UnitName(unitId)
+    end
+    local queryName = Lookup.FormatQueryName(rawName)
+
+    local sameLookup = frame.m_RenownEntityId == entityId and frame.m_RenownQueryName == queryName
+    frame.m_RenownEntityId = entityId
+    frame.m_RenownQueryName = queryName
+
+    if queryName == nil or entityId == 0 then
+        frame.m_RenownShownRank = nil
+        return
+    end
+
+    local cached = Lookup.GetCachedRank(queryName)
+    if cached ~= nil then
+        frame.m_RenownShownRank = cached
+        PaintMouseOverLevel(frame, battleLevel, cached)
+        return
+    end
+
+    if Lookup.IsRecentMiss(queryName) then
+        if not (sameLookup and frame.m_RenownShownRank ~= nil) then
+            frame.m_RenownShownRank = nil
+        else
+            PaintMouseOverLevel(frame, battleLevel, frame.m_RenownShownRank)
+        end
+        return
+    end
+
+    if sameLookup and frame.m_RenownShownRank ~= nil then
+        PaintMouseOverLevel(frame, battleLevel, frame.m_RenownShownRank)
+    else
+        frame.m_RenownShownRank = nil
+    end
+
+    Lookup.Request(unitId, entityId, rawName, function(rank, meta)
+        if frame == nil or meta == nil then
+            return
+        end
+        if frame.m_RenownEntityId ~= meta.entityId or frame.m_RenownQueryName ~= meta.queryName then
+            return
+        end
+        frame.m_RenownShownRank = rank
+        -- Still paint if the tooltip is up; harmless if fade-out already started.
+        if DoesWindowExist(frame:GetName()) and WindowGetShowing(frame:GetName()) then
+            PaintMouseOverLevel(frame, frame.m_RenownBattleLevel or battleLevel, rank)
+        end
+    end)
+end
+
+local function HookedShowAndUpdateForNonStatic(self, unitId, unitName)
+    if m_origShowAndUpdateForNonStatic then
+        m_origShowAndUpdateForNonStatic(self, unitId, unitName)
+    end
+    SyncMouseOverRenown(self, unitId or (self and self.m_UnitId))
+end
+
+--- Hook stock MouseOverTargetUnitFrame so hover players resolve renown
+--- into the shared LibQuery cache (and show level/renown on the circle).
+function Lookup.InstallMouseOverHook()
+    if m_mouseOverHooked then
+        return true
+    end
+    if type(MouseOverTargetUnitFrame) ~= "table"
+        or type(MouseOverTargetUnitFrame.ShowAndUpdateForNonStatic) ~= "function"
+    then
+        return false
+    end
+    m_origShowAndUpdateForNonStatic = MouseOverTargetUnitFrame.ShowAndUpdateForNonStatic
+    MouseOverTargetUnitFrame.ShowAndUpdateForNonStatic = HookedShowAndUpdateForNonStatic
+    m_mouseOverHooked = true
+    return true
+end

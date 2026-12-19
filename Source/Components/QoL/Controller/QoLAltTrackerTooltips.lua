@@ -365,7 +365,7 @@ local function formatMoneyBrass(brass)
 	else
 		gold = math.floor(brass / 10000)
 		silver = math.floor((brass - gold * 10000) / 100)
-		copper = math.mod(brass, 100)
+		copper = brass % 100
 	end
 	local goldIcon = (type(MoneyFrame) == "table" and MoneyFrame.GoldIcon) or L"g"
 	local silverIcon = (type(MoneyFrame) == "table" and MoneyFrame.SilverIcon) or L"s"

@@ -384,7 +384,7 @@ function CustomUI.PrintMessage(message)
         message = towstring(message)
     end
 
-    if type(message) ~= "wstring" then
+    if type(message) ~= "wstring" and type(message) ~= "string" then
         return
     end
 
@@ -411,7 +411,7 @@ function CustomUI.SCTLog(message)
     if type(message) == "string" then
         message = towstring(message)
     end
-    if type(message) ~= "wstring" then
+    if type(message) ~= "wstring" and type(message) ~= "string" then
         return
     end
     local dfn = CustomUI.GetClientDebugLog()

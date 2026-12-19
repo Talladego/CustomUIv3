@@ -65,8 +65,8 @@
             <!-- TargetWindow renown badge: GraphQL character.renownRank via libquery_worker -->
             <Dependency name="LibQuery" optional="true" />
             <!-- TargetWindow boss aggro: NPC_AGGRO channel-9 JSON (same feed as AggroMeter) -->
-            <Dependency name="ror_PacketHandling" />
-            <Dependency name="json" />
+            <Dependency name="ror_PacketHandling" optional="true" />
+            <Dependency name="json" optional="true" />
         </Dependencies>
         <Files>
             <File name="Source/CustomUI.lua" />

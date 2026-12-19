@@ -45,6 +45,14 @@ local m_alertActive = false
 local m_badgePct = nil
 local m_badgeHolder = nil
 local m_badgeR, m_badgeG, m_badgeB = nil, nil, nil
+local m_evalOid = 0
+local m_evalAt = nil
+local m_evalHolder = nil
+local m_evalWarnOn = nil
+local m_paintOid = 0
+local m_paintAt = nil
+local m_paintBadgeOn = nil
+local m_paintScale = nil
 
 local function NowSeconds()
     if type(GetGameTime) == "function" then
@@ -221,10 +229,25 @@ local function TickAlert(timePassed)
     end
 end
 
+local function ClearEvalMemory()
+    m_evalOid = 0
+    m_evalAt = nil
+    m_evalHolder = nil
+    m_evalWarnOn = nil
+end
+
+local function ClearPaintMemory()
+    m_paintOid = 0
+    m_paintAt = nil
+    m_paintBadgeOn = nil
+    m_paintScale = nil
+end
+
 local function ResetWarnLatch(oid)
     m_warnOid = tonumber(oid) or 0
     m_nonTankLatched = false
     m_tankWasTop = nil
+    ClearEvalMemory()
 end
 
 local function GetFresh(oid)
@@ -276,6 +299,7 @@ local function HideAggroBadge()
     m_badgePct = nil
     m_badgeHolder = nil
     m_badgeR, m_badgeG, m_badgeB = nil, nil, nil
+    ClearPaintMemory()
     if DoesWindowExist(c_BADGE_TEXT) then
         LabelSetText(c_BADGE_TEXT, L"")
         WindowSetShowing(c_BADGE_TEXT, false)
@@ -283,6 +307,38 @@ local function HideAggroBadge()
     if DoesWindowExist(c_BADGE_BG) then
         WindowSetShowing(c_BADGE_BG, false)
     end
+end
+
+local function HostileFrameScale()
+    if type(WindowGetScale) == "function" and DoesWindowExist(c_HOSTILE_FRAME) then
+        return WindowGetScale(c_HOSTILE_FRAME) or 1.0
+    end
+    return 1.0
+end
+
+local function LiveHostileEntityId()
+    if type(CustomUI.TargetPresence) == "table"
+        and type(CustomUI.TargetPresence.GetLiveEntityId) == "function" then
+        return tonumber(CustomUI.TargetPresence.GetLiveEntityId("selfhostiletarget")) or 0
+    end
+    if type(TargetInfo) == "table" and type(TargetInfo.UnitEntityId) == "function" then
+        return tonumber(TargetInfo:UnitEntityId("selfhostiletarget")) or 0
+    end
+    return 0
+end
+
+local function RememberEval(oid, row)
+    m_evalOid = tonumber(oid) or 0
+    m_evalAt = row and row.at or nil
+    m_evalHolder = row and row.name or nil
+    m_evalWarnOn = WarningEnabled()
+end
+
+local function RememberPaint(oid, at)
+    m_paintOid = tonumber(oid) or 0
+    m_paintAt = at
+    m_paintBadgeOn = ShowAggroBadgeEnabled()
+    m_paintScale = HostileFrameScale()
 end
 
 local function ColorOrFallback(name, r, g, b)
@@ -356,24 +412,20 @@ function Aggro.PaintHostileBadge()
         return
     end
 
+    local entityId = LiveHostileEntityId()
+    local row = GetFresh(entityId)
+
     if not m_active or not ShowAggroBadgeEnabled() then
         HideAggroBadge()
+        RememberPaint(entityId, row and row.at or nil)
         return
     end
 
-    local entityId = 0
-    if type(CustomUI.TargetPresence) == "table"
-        and type(CustomUI.TargetPresence.GetLiveEntityId) == "function" then
-        entityId = tonumber(CustomUI.TargetPresence.GetLiveEntityId("selfhostiletarget")) or 0
-    elseif type(TargetInfo) == "table" and type(TargetInfo.UnitEntityId) == "function" then
-        entityId = tonumber(TargetInfo:UnitEntityId("selfhostiletarget")) or 0
-    end
-
-    local row = GetFresh(entityId)
     local holder = row and NarrowName(row.name) or nil
     local playerPct = row and tonumber(row.playerPct) or nil
     if holder == nil or playerPct == nil then
         HideAggroBadge()
+        RememberPaint(entityId, row and row.at or nil)
         return
     end
 
@@ -385,6 +437,7 @@ function Aggro.PaintHostileBadge()
     m_badgeR, m_badgeG, m_badgeB = r, g, b
     WindowSetShowing(c_BADGE_BG, true)
     WindowSetShowing(c_BADGE_TEXT, true)
+    RememberPaint(entityId, row.at)
 end
 
 function Aggro.PaintHostile(hud, entityId)
@@ -467,18 +520,32 @@ local function AggroMeterHandler()
     return nil
 end
 
+local function ListHasFn(list, fn)
+    if type(list) ~= "table" then
+        return false
+    end
+    for _, value in pairs(list) do
+        if value == fn then
+            return true
+        end
+    end
+    return false
+end
+
 local function ForwardAggroMeter(text)
     local fn = AggroMeterHandler()
     if fn == nil then
         return
     end
-    if m_rpExclusiveOrig == fn then
+    if m_rpExclusiveOrig == fn or m_rpWrapOrig == fn then
         return
     end
     if type(ror_PacketHandling) == "table"
-        and type(ror_PacketHandling.RP) == "table"
-        and ror_PacketHandling.RP[c_PHRASE] == fn then
-        return
+        and type(ror_PacketHandling.RP) == "table" then
+        local slot = ror_PacketHandling.RP[c_PHRASE]
+        if slot == fn or ListHasFn(slot, fn) then
+            return
+        end
     end
     pcall(fn, text)
 end
@@ -510,35 +577,18 @@ function Aggro.OnPacket(text)
         at = NowSeconds(),
     }
 
-    local liveId = 0
-    if type(CustomUI.TargetPresence) == "table"
-        and type(CustomUI.TargetPresence.GetLiveEntityId) == "function" then
-        liveId = tonumber(CustomUI.TargetPresence.GetLiveEntityId("selfhostiletarget")) or 0
-    elseif type(TargetInfo) == "table" and type(TargetInfo.UnitEntityId) == "function" then
-        liveId = tonumber(TargetInfo:UnitEntityId("selfhostiletarget")) or 0
-    end
+    local liveId = LiveHostileEntityId()
     if liveId ~= oid then
         return
     end
 
     EvaluateWarning(oid, holder)
+    RememberEval(oid, m_cache[oid])
     if type(CustomUI.TargetWindow.RefreshHostileAggro) == "function" then
         CustomUI.TargetWindow.RefreshHostileAggro()
     else
         Aggro.PaintHostileBadge()
     end
-end
-
-local function ListHasFn(list, fn)
-    if type(list) ~= "table" then
-        return false
-    end
-    for _, value in pairs(list) do
-        if value == fn then
-            return true
-        end
-    end
-    return false
 end
 
 local function UnhookPacket()
@@ -688,6 +738,7 @@ function Aggro.Disable()
     StopAlert()
     HideAggroBadge()
     ResetWarnLatch(0)
+    ClearPaintMemory()
     m_cache = {}
 end
 
@@ -699,13 +750,7 @@ function Aggro.OnUpdate(timePassed)
     local didWork = m_alertActive == true
     TickAlert(timePassed)
 
-    local liveId = 0
-    if type(CustomUI.TargetPresence) == "table"
-        and type(CustomUI.TargetPresence.GetLiveEntityId) == "function" then
-        liveId = tonumber(CustomUI.TargetPresence.GetLiveEntityId("selfhostiletarget")) or 0
-    elseif type(TargetInfo) == "table" and type(TargetInfo.UnitEntityId) == "function" then
-        liveId = tonumber(TargetInfo:UnitEntityId("selfhostiletarget")) or 0
-    end
+    local liveId = LiveHostileEntityId()
 
     if liveId == 0 then
         if m_warnOid ~= 0 or m_badgePct ~= nil then
@@ -726,21 +771,34 @@ function Aggro.OnUpdate(timePassed)
         if m_badgePct ~= nil then
             HideAggroBadge()
             didWork = true
-        else
-            HideAggroBadge()
         end
         if m_warnOid == liveId then
-            ResetWarnLatch(liveId)
+            ResetWarnLatch(0)
             didWork = true
         end
         return didWork
     end
 
-    local alertBefore = m_alertActive == true
-    EvaluateWarning(liveId, row.name)
-    Aggro.PaintHostileBadge()
-    if m_alertActive == true and alertBefore ~= true then
+    local warnOn = WarningEnabled()
+    if m_evalOid ~= liveId
+        or m_evalAt ~= row.at
+        or m_evalHolder ~= row.name
+        or m_evalWarnOn ~= warnOn then
+        EvaluateWarning(liveId, row.name)
+        RememberEval(liveId, row)
         didWork = true
+    end
+
+    local badgeOn = ShowAggroBadgeEnabled()
+    local scale = HostileFrameScale()
+    if m_paintOid ~= liveId
+        or m_paintAt ~= row.at
+        or m_paintBadgeOn ~= badgeOn
+        or m_paintScale ~= scale then
+        Aggro.PaintHostileBadge()
+        if m_paintOid == liveId and m_paintAt == row.at then
+            didWork = true
+        end
     end
     return didWork
 end

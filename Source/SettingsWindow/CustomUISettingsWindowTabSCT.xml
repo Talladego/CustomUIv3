@@ -100,8 +100,8 @@
                         <Window name="$parentSCT">
                             <!-- Same horizontal stretch as $parentGeneral: dual anchors to ScrollChild. -->
                             <Size>
-                                <!-- CritAnimation + CritSize + AbilityIcon + CombatSplitLanes + MessageThrottle×2 + TextFont @ 37px each; first row y=45 → needs ≥300 (+ pad). -->
-                                <AbsPoint x="850" y="311" />
+                                <!-- CritAnimation + CritSize + AbilityIcon + CombatSplitLanes + ChatGapFill + MessageThrottle×2 + TextFont @ 37px each; first row y=45. -->
+                                <AbsPoint x="850" y="348" />
                             </Size>
                             <Anchors>
                                 <Anchor point="topleft" relativePoint="topleft">
@@ -330,6 +330,46 @@
 											<EventHandlers>
 												<EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
 												<EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabSCT.OnToggleCombatSplitLanes" />
+											</EventHandlers>
+										</Window>
+									</Windows>
+								</Window>
+
+								<Window name="$parentRowChatGapFill">
+									<Size>
+										<AbsPoint x="850" y="37" />
+									</Size>
+									<Anchors>
+										<Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+											<AbsPoint x="0" y="45" />
+										</Anchor>
+										<Anchor point="topright" relativePoint="topright" relativeTo="$parent">
+											<AbsPoint x="0" y="45" />
+										</Anchor>
+									</Anchors>
+									<Windows>
+										<Label name="$parentChatGapFillRowTitleLabel" inherits="EA_Settings_ItemTitle" wordwrap="false" textalign="left">
+											<Size>
+												<AbsPoint x="220" y="20" />
+											</Size>
+											<Anchors>
+												<Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+													<AbsPoint x="45" y="2" />
+												</Anchor>
+											</Anchors>
+										</Label>
+										<Window name="$parentChatGapFillCheck" inherits="CustomUI_Templates_TooltipCheckButton" handleinput="true">
+											<Size>
+												<AbsPoint x="420" y="25" />
+											</Size>
+											<Anchors>
+												<Anchor point="topleft" relativePoint="topleft" relativeTo="$parent">
+													<AbsPoint x="270" y="2" />
+												</Anchor>
+											</Anchors>
+											<EventHandlers>
+												<EventHandler event="OnInitialize" function="EA_LabelCheckButton.Initialize" />
+												<EventHandler event="OnLButtonUp" function="CustomUISettingsWindowTabSCT.OnToggleChatGapFill" />
 											</EventHandlers>
 										</Window>
 									</Windows>

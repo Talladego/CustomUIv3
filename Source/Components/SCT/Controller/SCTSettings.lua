@@ -422,6 +422,12 @@ local function Settings()
     end
     v.combatSplitLanes = v.combatSplitLanes == true
 
+    -- Gap-fill SCT from Combat TextLog when WORLD_OBJ has no attachable target (default on).
+    if v.chatGapFill == nil then
+        v.chatGapFill = true
+    end
+    v.chatGapFill = v.chatGapFill == true
+
     -- Message throttle: discrete 1–10 / sec (default 5). Missing value → default; legacy 0 (“unlimited”) → default.
     local rawMps = v.throttleMessagesPerSecond
     local mps
@@ -843,6 +849,15 @@ function CustomUI.SCT.SetShowAbilityNameInText(enabled)
     notifyChange()
 end
 
+function CustomUI.SCT.GetChatGapFill()
+    return Settings().chatGapFill ~= false
+end
+
+function CustomUI.SCT.SetChatGapFill(enabled)
+    Settings().chatGapFill = enabled == true
+    notifyChange()
+end
+
 function CustomUI.SCT.SetStripCombatAmountSign(_enabled)
     -- Legacy no-op: +/- stripping is always enabled.
 end
@@ -926,6 +941,7 @@ function CustomUI.SCT.ApplySctSettingsTabFullReset()
     v.abilityIconBeforeText = nil
     v.showAbilityNameInText = false
     v.combatSplitLanes = false
+    v.chatGapFill = true
     v.throttleMessagesPerSecond = c_DEFAULT_THROTTLE_MPS
     v.throttleQueueMax = c_DEFAULT_THROTTLE_QUEUE_MAX
     v.stripCombatAmountSign = false
@@ -1056,6 +1072,7 @@ local function checkDefault(v)
     if v.showAbilityIcon == true        then return false end
     if v.showAbilityNameInText == true  then return false end
     if v.combatSplitLanes == true       then return false end
+    if v.chatGapFill == false           then return false end
     if (tonumber(v.throttleMessagesPerSecond) or c_DEFAULT_THROTTLE_MPS) ~= c_DEFAULT_THROTTLE_MPS then return false end
     if (tonumber(v.throttleQueueMax) or c_DEFAULT_THROTTLE_QUEUE_MAX) ~= c_DEFAULT_THROTTLE_QUEUE_MAX then return false end
     if v.offsets then

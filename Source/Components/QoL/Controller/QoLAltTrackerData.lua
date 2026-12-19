@@ -444,7 +444,9 @@ function Data.OnUpdate(timePassed)
 	end
 	m_debounceRemaining = m_debounceRemaining - (tonumber(timePassed) or 0)
 	if m_debounceRemaining <= 0 then
+		CustomUI.Perf.Begin("QoL.AltRescan")
 		Data.ProcessPending()
+		CustomUI.Perf.End("QoL.AltRescan")
 	end
 end
 

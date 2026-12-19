@@ -1006,8 +1006,10 @@ local function RefreshAssist()
         return
     end
 
+    CustomUI.Perf.Begin("SA.Refresh")
     if not IsAssistContext() then
         ClearAssistOutsideContext()
+        CustomUI.Perf.End("SA.Refresh")
         return
     end
 
@@ -1029,6 +1031,7 @@ local function RefreshAssist()
     -- Always WriteMacro(nil) so a stale post-/reload macro cannot linger.
     if HasHostileTarget() then
         SuppressAssistForHostile()
+        CustomUI.Perf.End("SA.Refresh")
         return
     end
 
@@ -1045,6 +1048,7 @@ local function RefreshAssist()
             CustomUI.PrintMessage(FormatAssistNotifyLine(assistName, picked))
         end
     end
+    CustomUI.Perf.End("SA.Refresh")
 end
 
 local function UnregisterHandlers()
@@ -1222,9 +1226,10 @@ end
 --- Disabled: return before any settings read or allocation.
 function SmartAssist.OnUpdate(timePassed)
     if m_enabled ~= true then
-        return
+        return false
     end
 
+    local didWork = false
     local dt = tonumber(timePassed) or 0
     if m_stickyHoldLeft > 0 then
         m_stickyHoldLeft = math.max(0, m_stickyHoldLeft - dt)
@@ -1235,8 +1240,9 @@ function SmartAssist.OnUpdate(timePassed)
         if m_inAssistWork then
             -- refreshNow is left alone so a scenario-begin that raced the flag still applies.
             ClearAssistOutsideContext()
+            didWork = true
         end
-        return
+        return didWork
     end
 
     m_inAssistWork = true
@@ -1249,11 +1255,13 @@ function SmartAssist.OnUpdate(timePassed)
             -- Later target events while the hostile is still up do not touch the macro.
             if not m_assistSuppressed then
                 SuppressAssistForHostile()
+                didWork = true
             end
         elseif m_assistSuppressed then
             -- Dropped the hostile: rank once on this update, then the normal interval resumes.
             m_assistSuppressed = false
             MarkAssistDirtyNow()
+            didWork = true
         end
     end
 
@@ -1270,12 +1278,13 @@ function SmartAssist.OnUpdate(timePassed)
         m_dirty = true
     end
     if not m_dirty or m_updateElapsed < c_REFRESH_INTERVAL then
-        return
+        return didWork
     end
 
     m_dirty = false
     m_updateElapsed = 0
     RefreshAssist()
+    return true
 end
 
 function SmartAssist.Enable()

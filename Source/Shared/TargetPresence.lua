@@ -381,16 +381,19 @@ end
 
 function TP.OnGlobalUpdate(timePassed)
     if not timePassed or timePassed <= 0 then
-        return
+        return false
     end
 
+    local didWork = false
     for _, unitId in ipairs({ c_HOSTILE_UNIT_ID, c_FRIENDLY_UNIT_ID }) do
         local slot = GetSlot(unitId)
         if slot.lastEntityId ~= 0 and not CacheLooksPresent(unitId) then
             slot.holdSeconds = (slot.holdSeconds or 0) + timePassed
             if not CanHoldTransient(slot) then
                 ForceClearSlot(unitId)
+                didWork = true
             end
         end
     end
+    return didWork
 end

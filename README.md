@@ -2,7 +2,12 @@
 
 CustomUI is a modular Return of Reckoning addon that replaces and enhances stock UI components behind a single settings surface and slash-command workflow.
 
-**Version:** CustomUI `1.4.28` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+**Version:** CustomUI `1.4.29` (see `CustomUI.Version` / `CustomUI.mod`). One addon-level semver (not per-component); the active profile also stores `CustomUI.Settings.version` on init. Settings UI is included in the same AddOn (`Source/SettingsWindow/`).
+
+**1.4.29**
+
+- Play feels smoother. Session XP and Renown tracking no longer hitch the game with a periodic disk save.
+- After a crash and relog, Rank and Renown badge tooltips keep session XP and Renown per-hour rates accurate.
 
 **1.4.28**
 

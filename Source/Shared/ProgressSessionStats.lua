@@ -12,8 +12,8 @@
 -- GetEpochTime() is the wall clock (not GetGameTime, which resets on reload).
 -- Crash gap: Arm writes baselines and session start. Mid-session XP/renown
 -- updates stay in memory. On restore, ApplySample credits live bars against
--- those saved baselines. If that Arm snapshot still has elapsedBase 0, elapsed
--- is estimated from wall clock minus lastSeen so Per hour stays accurate.
+-- those saved baselines. Elapsed time since lastSeen is added to elapsedBase
+-- so Per hour stays accurate after a crash, including a crash after /reloadui.
 -- ModulesSaveSettings walks every loaded module, so XP/renown must not call it.
 ----------------------------------------------------------------
 
@@ -463,12 +463,12 @@ local function TryRestore()
         end
     end
 
-    -- Arm() disk snapshot keeps elapsedBase at 0. A crash without /reloadui
-    -- restores that 0 while catch-up credits XP/RP gained since Arm(), which
-    -- would inflate Per hour. Estimate elapsed from lastSeen instead.
-    -- /reloadui restores elapsedBase > 0 and must not add wall time again.
-    local catchUpApplies = hasXpBase or hasRpBase
-    if elapsedBase == 0 and catchUpApplies and lastSeen ~= nil and wall ~= nil then
+    -- Persist writes elapsedBase and lastSeen together. Mid-session updates
+    -- stay in memory, so a crash leaves the last flushed snapshot on disk.
+    -- Catch-up then credits XP/RP gained since that snapshot. Add the clamped
+    -- wall-clock gap so elapsed matches that credit. A normal /reloadui only
+    -- adds the short reload gap; it does not recount time already in elapsedBase.
+    if lastSeen ~= nil and wall ~= nil then
         local estimated = wall - lastSeen
         if estimated < 0 then
             estimated = 0
@@ -476,7 +476,7 @@ local function TryRestore()
             estimated = c_SESSION_GAP_SECONDS
         end
         if estimated > 0 then
-            m_elapsedBase = estimated
+            m_elapsedBase = elapsedBase + estimated
         end
     end
     return true

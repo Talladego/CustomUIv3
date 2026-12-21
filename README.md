@@ -8,6 +8,7 @@ CustomUI is a modular Return of Reckoning addon that replaces and enhances stock
 
 - Hostile TargetWindow shows your boss threat percent on the portrait (AggroMeter `NPC_AGGRO:` feed). Toggles: `/cui` → Target → **Aggro Badge** / **Aggro Warning**.
 - LibPerf trails skip idle frames, and CustomUI no longer raises a saved `/libperf` threshold to 250 ms on load.
+- Session XP/RP tooltips keep totals in memory during play. `ModulesSaveSettings` runs on arm, logout, and `/reloadui`, not on the 60-second XP/renown path.
 
 **1.4.27**
 
@@ -94,7 +95,7 @@ All registered components default to **disabled** except `GroupIcons`, which cur
 
 ### PlayerStatus portrait badges
 
-Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required). Rank and Renown badge tooltips also show session XP/RP gained and per-hour rates (`ProgressSessionStats.lua`; survives `/reload`, clears on logout).
+Portrait chrome (career icon TL, rank BL, influence BC, renown BR) is shared via `PortraitCareerBadge.lua`. Influence tracking lives in `PortraitInfluenceTrack.lua` (Current Area / manual live event; no modified EA_ObjectiveTrackers required). Rank and Renown badge tooltips also show session XP/RP gained and per-hour rates (`ProgressSessionStats.lua`; survives `/reload`, clears on logout). Session totals stay in memory during play. `ModulesSaveSettings` runs on arm, logout, and `/reloadui`, not on the 60-second XP/renown path.
 
 ### TargetWindow / GroupWindow renown badge
 

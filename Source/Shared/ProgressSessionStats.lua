@@ -12,8 +12,10 @@
 -- GetEpochTime() is the wall clock (not GetGameTime, which resets on reload).
 -- Crash gap: Arm writes baselines and session start. Mid-session XP/renown
 -- updates stay in memory. On restore, ApplySample credits live bars against
--- those saved baselines. ModulesSaveSettings walks every loaded module, so
--- XP/renown must not call it.
+-- those saved baselines. When that catch-up actually credits XP/RP, the clamped
+-- wall-clock gap since lastSeen is added to elapsedBase so Per hour stays
+-- accurate after a crash, including a crash after /reloadui.
+-- ModulesSaveSettings walks every loaded module, so XP/renown must not call it.
 ----------------------------------------------------------------
 
 if not CustomUI then
@@ -302,7 +304,6 @@ local function SnapshotRates(bucket)
     return gained, perHour
 end
 
-local m_persistDirty = false
 -- Arm writes lastSeenEpoch. Mid-session updates do not flush to disk, so the
 -- crash window has to cover a long play session. Next-day login is still stale.
 local c_SESSION_GAP_SECONDS = 8 * 60 * 60
@@ -322,7 +323,6 @@ local function FlushSettingsToDisk()
         return false
     end
     pcall(ModulesSaveSettings)
-    m_persistDirty = false
     return true
 end
 
@@ -362,7 +362,6 @@ function Stats.Persist()
         rpLastRank = tonumber(m_rp.lastRank),
     }
     m_characterKey = key
-    m_persistDirty = true
     return true
 end
 
@@ -462,6 +461,25 @@ local function TryRestore()
             end
         else
             ApplySample(m_rp, re, rn, rr, true)
+        end
+    end
+
+    -- Persist writes elapsedBase and lastSeen together. Mid-session updates
+    -- stay in memory, so a crash leaves the last flushed snapshot on disk.
+    -- Only add the clamped wall-clock gap when ApplySample actually credited
+    -- catch-up XP/RP. That keeps Per hour accurate after a crash, including a
+    -- crash after /reloadui, and avoids diluting rates when nothing was credited.
+    -- A normal /reloadui with no catch-up credit leaves elapsedBase unchanged.
+    local catchUpGained = (m_xp.sessionGained > xpGained) or (m_rp.sessionGained > rpGained)
+    if catchUpGained and lastSeen ~= nil and wall ~= nil then
+        local estimated = wall - lastSeen
+        if estimated < 0 then
+            estimated = 0
+        elseif estimated > c_SESSION_GAP_SECONDS then
+            estimated = c_SESSION_GAP_SECONDS
+        end
+        if estimated > 0 then
+            m_elapsedBase = elapsedBase + estimated
         end
     end
     return true
@@ -565,7 +583,6 @@ function Stats.OnLogOut()
     m_rp.lastEarned = nil
     m_rp.lastNeeded = nil
     m_rp.lastRank = nil
-    m_persistDirty = false
     FlushSettingsToDisk()
 end
 

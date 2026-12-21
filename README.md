@@ -117,6 +117,14 @@ Hostile bosses (Champion/Hero/Lord) reuse the server `NPC_AGGRO:` channel-9 JSON
 
 Live-event **unclaimed** = threshold met and no `purchased` record; NPC open is authoritative for claim flags; `SelectEventRewards` is hooked so claims update immediately. Stock bar hide is owned by `StockProgressBars.lua` and only while PlayerStatus is enabled.
 
+### QoL (Auto Potion)
+
+Opt in under `/cui` → **QoL** → Auto Potion. Disable standalone AutoPot to avoid competing requests. Crafted instant heals and heals over time share a cooldown; currency heals have a separate one.
+
+Auto Potion rechecks health, AP and bags when the global cooldown clears. It saves heals for substantial losses, acts sooner under burst damage and prefers instant healing in emergencies. Shields require recent incoming damage. AP normally needs recent spending and 15% AP or less; a low-AP ability error or the Flee override raises that limit to 35%. Healing takes priority.
+
+With decision logging enabled, search `logs/uilog.log` for `[AutoPotion]`. `fire` means a request was sent, `confirm` means the game reported a cooldown in that family, and `idle` lists blocking cooldowns in seconds. Run `lua tests/auto_potion.lua` from the repo root for offline Lua 5.1 checks.
+
 ### QoL (AutoSurrender)
 
 Scenario auto-surrender: server rejects votes on a **lead or tie** (“winning”). AutoSurrender treats score `>=` as winning and only resumes deferred attempts when **strictly behind**. Kill-leader rule cannot start a vote while tied/ahead. Settings: enable, status chat, kill rule, score deficit, pre-start retry.

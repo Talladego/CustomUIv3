@@ -19,18 +19,9 @@ local KIND_AP_RVR = "AP_RVR"
 
 local PRESSURE_WINDOW = 3.0
 local GCD_LENGTH = 1.5
-local GCD_EPSILON = 0.05
--- Fire only when fully clear. Firing at ~0.04 (old epsilon) was rejected by the server.
-local GCD_FIRE_CLEAR = 0.0
--- Detect miss quickly so we can retry on the next GCD gap.
 local CONFIRM_TIMEOUT = 1.5
--- Refires for GCD-steal misses only. Heal pots often mirror CD slowly; 8 caused spam storms.
-local MAX_REFIRES = 3
--- Soft lock after a miss: tiny by default; none when critical so we keep squeezing in.
-local ABORT_BACKOFF = 0.25
-local ABORT_BACKOFF_CRITICAL = 0.0
--- Brief local GCD after SendUseItem (avoid double-fire). Real GCD comes from hotbar sync.
-local FIRE_GCD_SLACK = 0.2
+local CHECK_INTERVAL = 0.10
+local RECENT_HIT_WINDOW = 1.25
 local FLEE_ABILITY_ID = 245
 local REZ_ILLNESS_ID = 1497
 local ITEM_USE_BONUS_TYPE = 3
@@ -65,39 +56,30 @@ local m_descCache = {} -- abilityRef|iLevel -> { kind, value, duration, abilityI
 local m_gcdRemaining = 0
 local m_pressure = { dmg = {}, heal = {}, apSpend = {} } -- {t, amount} samples
 local m_lastAp = nil
-local m_queued = nil
+-- GetComputerTime is whole seconds and wraps at midnight. Use frame seconds
+-- for pressure, retry and cooldown deadlines, including sub-second windows.
+local m_now = 0
+local m_nextCheck = 0
 local m_pending = nil -- after SendUseItem, waiting for item CD
+local m_misses = {}
 local m_groupCdUntil = {} -- shared CD group -> absolute nowTime() when ready
 local m_recentPotionAbilityIds = {} -- abilityId -> expire time
--- Last confirmed HP pot (for cross-family Heal↔HoT / Heal↔Heal_RVR chaining).
-local m_lastHpConfirm = nil -- { kind=, group=, at= }
--- Soft shared-CD lengths (seconds) matching AutoPot / typical RoR potion families.
-local GROUP_CD_DEFAULT = {
-	HEAL_STANDARD = 180,
-	HEAL_RVR = 180,
-	SHIELD = 300,
-	AP = 60,
-	AP_RVR = 60,
-}
+local m_lastHpConfirm = nil
 local m_rezDirty = true
 local m_hasRezIllness = false
 local m_groupHasHealer = false
 local m_groupHealerDirty = true
-local m_fleeState = nil
-local m_fleeTimer = 0
-local m_fleeInitialAp = 0
+local m_fleeAt = nil
 local m_conflictHintShown = false
 local m_alertTimer = 0
 local m_alertFading = false
 local m_alertActive = false
-local m_apFailUntil = 0 -- computer-time until which a recent low-AP ability fail is sticky
+local m_apFailUntil = 0
 local m_decisionLog = {} -- ring buffer of recent decision traces
 local m_decisionLogMax = 40
 local m_lastDecisionLogKey = nil
 local m_lastDecisionLogAt = 0
 local m_lastEvalLogAt = 0
-local m_gcdReadyPrev = true
-local m_lastAggressiveCheckAt = 0
 -- Debug probes (must be declared before OnUpdate closes over them).
 local m_descOncePending = nil -- { ref=, level= }
 local m_debugHotProbePending = false
@@ -106,7 +88,10 @@ local runDebugHotProbe -- forward decl; assigned near DebugQueueHotProbe
 local runDebugCdSelectProbe -- forward decl
 
 local function getSettings()
-	return CustomUI.QoL.EnsureSettings().autoPotion
+	-- EnsureSettings merges every QoL default. The controller already calls
+	-- it on enable/settings changes; avoid repeating that work on every hit.
+	local qol = CustomUI.Settings and CustomUI.Settings.QoL
+	return (qol and qol.autoPotion) or CustomUI.QoL.EnsureSettings().autoPotion
 end
 
 local function isFeatureEnabled()
@@ -137,10 +122,7 @@ local function logDecision(event, detail)
 		line = line .. " | " .. tostring(detail)
 	end
 	-- Dedupe identical lines within 0.4s (HP/AP events spam CheckAndUse).
-	local now = 0
-	if type(GetComputerTime) == "function" then
-		now = GetComputerTime() or 0
-	end
+	local now = m_now
 	if line == m_lastDecisionLogKey and (now - (m_lastDecisionLogAt or 0)) < 0.4 then
 		return
 	end
@@ -307,9 +289,9 @@ local function getHpAp()
 	local ap = p and p.actionPoints or {}
 	local hpCur = tonumber(hp.current) or 0
 	local hpMax = tonumber(hp.maximum) or 0
-	local apCur = tonumber(ap.current) or 0
-	local apMax = tonumber(ap.maximum) or 0
-	return hpCur, hpMax, apCur, apMax
+	local apCur = tonumber(ap.current)
+	local apMax = apCur and tonumber(ap.maximum) or 0
+	return hpCur, hpMax, apCur or 0, apMax
 end
 
 local function isRvrContext()
@@ -317,9 +299,11 @@ local function isRvrContext()
 	if not p then
 		return false
 	end
-	return p.rvrZoneFlagged == true
+	return p.isInRvRLake == true
+		or p.rvrZoneFlagged == true
 		or p.rvrPermaFlagged == true
 		or p.isInScenario == true
+		or p.isInCampaignScenario == true
 		or p.isInSiege == true
 end
 
@@ -419,10 +403,7 @@ end
 -- Pressure window
 ----------------------------------------------------------------
 local function nowTime()
-	if type(GetComputerTime) == "function" then
-		return GetComputerTime()
-	end
-	return 0
+	return m_now
 end
 
 local function pruneSamples(list, cutoff)
@@ -788,10 +769,6 @@ local function getItemCooldownLeft(itemData)
 	return left or 0
 end
 
--- Forward decls: shared-CD helpers call these before their definitions below.
-local getInventoryData
-local ensureCatalog
-
 -- Shared CD families (AutoPot-compatible):
 -- crafted Heal+HoT → HEAL_STANDARD; currency heal → HEAL_RVR (independent, usable anywhere);
 -- crafted AP → AP; currency AP → AP_RVR; Shield separate.
@@ -811,20 +788,7 @@ local function cooldownGroup(kind)
 	return nil
 end
 
-local function armGroupCooldown(group, remaining, total)
-	group = tostring(group or "")
-	if group == "" then
-		return
-	end
-	remaining = tonumber(remaining) or 0
-	total = tonumber(total) or 0
-	local dur = remaining
-	if dur <= 0 then
-		dur = total
-	end
-	if dur <= 0 then
-		dur = GROUP_CD_DEFAULT[group] or 60
-	end
+local function armGroupCooldown(group, dur)
 	local untilAt = nowTime() + dur
 	local prev = m_groupCdUntil[group] or 0
 	if untilAt > prev then
@@ -851,43 +815,20 @@ local function softGroupRemaining(group)
 end
 
 -- Engine/item CD only (ignores our short soft-lock). Used to confirm a real use.
-local function engineGroupCooldownRemaining(group)
+local function engineGroupCooldownRemaining(group, data)
 	group = tostring(group or "")
-	if group == "" then
+	if group == "" or not data then
 		return 0
 	end
 	local best = 0
-	ensureCatalog()
-	local data = getInventoryData()
 	for i = 1, #m_catalog do
 		local e = m_catalog[i]
-		if e and cooldownGroup(e.kind) == group then
-			local item = data and data[e.slotNum]
-			local cd = 0
-			if item and tonumber(item.uniqueID) == e.uniqueID then
-				cd = getItemCooldownLeft(item)
-			else
-				cd = tonumber(e.cooldownLeft) or 0
-			end
-			if cd > best then
-				best = cd
-			end
+		local item = data[e.slotNum]
+		if e.cdGroup == group and item and tonumber(item.uniqueID) == e.uniqueID then
+			best = math.max(best, getItemCooldownLeft(item))
 		end
 	end
 	return best
-end
-
-local function liveGroupCooldownRemaining(group)
-	local soft = softGroupRemaining(group)
-	local engine = engineGroupCooldownRemaining(group)
-	if soft > engine then
-		return soft
-	end
-	return engine
-end
-
-local function isGroupReady(group)
-	return liveGroupCooldownRemaining(group) <= 0
 end
 
 local function itemUsableByPlayer(itemData)
@@ -911,7 +852,7 @@ local function itemUsableByPlayer(itemData)
 	return true
 end
 
-getInventoryData = function()
+local function getInventoryData()
 	-- Prefer GetInventoryItemData (same as RoRBridge dump_bags). DataUtils.GetItems
 	-- can stall or return stale data from /script and some OnUpdate edges.
 	if type(GetInventoryItemData) == "function" then
@@ -932,18 +873,20 @@ getInventoryData = function()
 	return nil
 end
 
-local function rebuildCatalog()
+local function rebuildCatalog(data)
 	CustomUI.Perf.Begin("AP.Catalog")
 	m_catalog = {}
-	local data = getInventoryData()
-	if type(data) ~= "table" then
-		m_catalogDirty = false
+	data = data or getInventoryData()
+	-- Loading/zone changes can return an empty snapshot before bags populate.
+	if type(data) ~= "table" or next(data) == nil then
+		m_catalogDirty = true
 		CustomUI.Perf.End("AP.Catalog")
 		return
 	end
 	for slot, itemData in pairs(data) do
 		local slotNum = tonumber(slot)
-		if slotNum and type(itemData) == "table" and tonumber(itemData.type) == POTION_ITEM_TYPE then
+		if slotNum and type(itemData) == "table" and tonumber(itemData.type) == POTION_ITEM_TYPE
+			and (tonumber(itemData.uniqueID) or 0) > 0 then
 			if itemUsableByPlayer(itemData) then
 				local cls = classifyItem(itemData)
 				-- Armor/toughness buffs: not drinkable, but share shield CD — track for blockers.
@@ -973,9 +916,20 @@ local function rebuildCatalog()
 	CustomUI.Perf.End("AP.Catalog")
 end
 
-ensureCatalog = function()
+local function ensureCatalog(data)
+	-- Bag sorting can move a stack before the slot event arrives.
+	if data and not m_catalogDirty then
+		for i = 1, #m_catalog do
+			local e = m_catalog[i]
+			local item = data[e.slotNum]
+			if not item or tonumber(item.uniqueID) ~= e.uniqueID then
+				m_catalogDirty = true
+				break
+			end
+		end
+	end
 	if m_catalogDirty then
-		rebuildCatalog()
+		rebuildCatalog(data)
 	end
 end
 
@@ -992,11 +946,10 @@ local function kindCategory(kind)
 	return nil
 end
 
-local function categoryEnabled(kind)
+local function categoryEnabled(kind, s)
 	if kind == KIND_SHIELD_CD then
 		return false -- CD sibling only; never selected for use
 	end
-	local s = getSettings()
 	local cat = kindCategory(kind)
 	if cat == "heal" then
 		return s.useHeal ~= false
@@ -1010,38 +963,37 @@ local function categoryEnabled(kind)
 	return false
 end
 
-local function readyCandidates(kindFilter)
-	ensureCatalog()
+local function readyCandidates(kindFilter, data)
+	data = data or getInventoryData()
+	if not data then
+		return {}, {}
+	end
+	ensureCatalog(data)
+	local settings = getSettings()
 	local blockedGroups = {}
 	-- Soft + live shared CD: if any member of a group is cooling down, block the group.
 	for i = 1, #m_catalog do
 		local e = m_catalog[i]
-		local g = e and (e.cdGroup or cooldownGroup(e.kind))
-		if g and blockedGroups[g] == nil then
-			blockedGroups[g] = liveGroupCooldownRemaining(g) > 0
-		end
-	end
-	local data = getInventoryData()
-	local ready = {}
-	for i = 1, #m_catalog do
-		local e = m_catalog[i]
-		if e and (not kindFilter or kindFilter[e.kind]) and categoryEnabled(e.kind) then
-			local g = e.cdGroup or cooldownGroup(e.kind)
-			if not g or not blockedGroups[g] then
-				local item = data and data[e.slotNum]
-				local cd = 0
-				if item and tonumber(item.uniqueID) == e.uniqueID then
-					cd = getItemCooldownLeft(item)
-				else
-					cd = tonumber(e.cooldownLeft) or 0
-				end
-				if cd <= 0 and item and tonumber(item.uniqueID) == e.uniqueID then
-					ready[#ready + 1] = e
-				end
+		local item = data[e.slotNum]
+		if item and tonumber(item.uniqueID) == e.uniqueID then
+			e.cooldownLeft = getItemCooldownLeft(item)
+			local remaining = math.max(e.cooldownLeft, softGroupRemaining(e.cdGroup))
+			if remaining > (blockedGroups[e.cdGroup] or 0) then
+				blockedGroups[e.cdGroup] = remaining
 			end
 		end
 	end
-	return ready
+	local ready = {}
+	for i = 1, #m_catalog do
+		local e = m_catalog[i]
+		local item = data[e.slotNum]
+		if not blockedGroups[e.cdGroup] and (not kindFilter or kindFilter[e.kind])
+			and categoryEnabled(e.kind, settings) and item and tonumber(item.uniqueID) == e.uniqueID
+			and (tonumber(item.stackCount) or 1) > 0 and itemUsableByPlayer(item) then
+			ready[#ready + 1] = e
+		end
+	end
+	return ready, blockedGroups
 end
 
 local function bestFit(candidates, deficit, preferAtLeast)
@@ -1107,14 +1059,6 @@ local function armGcd(seconds)
 	end
 end
 
-local function gcdReady()
-	return m_gcdRemaining <= GCD_EPSILON
-end
-
-local function gcdReadyToFire()
-	return m_gcdRemaining <= GCD_FIRE_CLEAR
-end
-
 local function syncGcdFromHotbar()
 	if type(GetHotbarCooldown) ~= "function" then
 		return
@@ -1131,12 +1075,8 @@ local function syncGcdFromHotbar()
 end
 
 ----------------------------------------------------------------
--- Use / queue / confirm
+-- Use / confirm
 ----------------------------------------------------------------
-local function clearQueue()
-	m_queued = nil
-end
-
 local function clearPending()
 	m_pending = nil
 end
@@ -1215,32 +1155,24 @@ local function isRecentPotionHeal(abilityId)
 	return true
 end
 
-local function fireSlot(entry)
-	if not entry or not entry.slotNum then
-		return false
+local function fireSlot(entry, reason, data)
+	local item = data[entry.slotNum]
+	if not item or tonumber(item.uniqueID) ~= entry.uniqueID or type(SendUseItem) ~= "function" then
+		return
 	end
-	local invLoc = GameData.ItemLocs and GameData.ItemLocs.INVENTORY or 0
-	if type(SendUseItem) ~= "function" then
-		return false
-	end
-	logDecision("fire", string.format("gcd=%.2f %s", m_gcdRemaining, formatCandidate(entry)))
-	SendUseItem(invLoc, entry.slotNum, 0, 0, 0)
-	return true
-end
-
-local function beginPending(entry, reason, ignoreCondition)
-	local hpCur, _, apCur = getHpAp()
+	local hpCur, hpMax, apCur, apMax = getHpAp()
 	local _, healNow = pressureTotals()
 	m_pending = {
 		entry = entry,
-		reason = reason,
-		ignoreCondition = ignoreCondition == true,
-		started = 0,
-		fired = false,
+		at = m_now,
+		nextPoll = m_now,
 		hpAtFire = hpCur,
 		apAtFire = apCur,
 		healAtFire = healNow,
 	}
+	logDecision("fire", string.format("why=%s hp=%d/%d ap=%d/%d %s",
+		reason, hpCur, hpMax, apCur, apMax, formatCandidate(entry)))
+	SendUseItem(GameData.ItemLocs.INVENTORY, entry.slotNum, 0, 0, 0)
 end
 
 -- Fallback when inventory CD is slow: HP/AP/heal-pressure jumped after fire.
@@ -1271,290 +1203,73 @@ local function effectLooksSuccessful(pending)
 	return false, nil
 end
 
-local function confirmPending(entry, group, cd, total, how)
-	armGcd()
-	local dur = tonumber(cd) or 0
-	local tot = tonumber(total) or 0
-	-- Only arm a long shared CD from real engine timers. Effect-only "success"
-	-- (external heal/AP) must not fake a 180s lock while bags show ready.
-	if dur <= 0 then
-		dur = 0
-		tot = 0
-	end
-	if dur > 0 then
-		armGroupCooldown(group, dur, tot)
-	end
+local function confirmPending(entry, group, cd)
+	-- A late inventory update must not start a second full GCD.
+	armGcd(GCD_LENGTH - (m_now - m_pending.at))
+	armGroupCooldown(group, cd)
+	m_misses[group] = nil
 	markPotionAbility(entry.abilityId)
 	local cat = kindCategory(entry and entry.kind)
 	if cat == "heal" or cat == "hot" or cat == "shield" then
-		m_lastHpConfirm = {
-			kind = entry.kind,
-			group = group,
-			at = nowTime(),
-		}
+		m_lastHpConfirm = m_now
+		-- A small hit after the dose must not re-use the preceding burst to
+		-- spend a second family. Critical HP still qualifies by itself.
+		m_pressure.dmg = {}
+		m_pressure.heal = {}
+	elseif cat == "ap" then
+		m_pressure.apSpend = {}
+		m_apFailUntil = 0
+		m_fleeAt = nil
 	end
-	logDecision(
-		"confirm",
-		string.format(
-			"how=%s cd=%.1f total=%.1f %s",
-			tostring(how or "cd"),
-			dur,
-			tot,
-			formatCandidate(entry)
-		)
-	)
-	announceSuccess(entry)
+	logDecision("confirm", string.format("how=engine_cd cd=%.1f %s", cd, formatCandidate(entry)))
 	m_catalogDirty = true
 	clearPending()
-	-- Separate CD families (crafted Heal+HoT vs currency Heal, Shield, …): after one
-	-- lands, immediately re-evaluate so Heal→HoT / Heal→Shield / HoT→Heal_RVR can chain.
-	AP.CheckAndUse()
+	announceSuccess(entry)
 end
 
-local function queueUse(entry, reason, ignoreCondition)
-	if not entry then
+local function tickPending()
+	local pending = m_pending
+	if not pending or m_now < pending.nextPoll then
 		return
 	end
-	m_queued = {
-		entry = entry,
-		reason = reason,
-		ignoreCondition = ignoreCondition == true,
-	}
-	logDecision(
-		"queue",
-		string.format(
-			"reason=%s gcdReady=%s %s",
-			tostring(reason),
-			tostring(gcdReady()),
-			formatCandidate(entry)
-		)
-	)
-end
-
-local function conditionStillApplies(attempt)
-	if attempt.ignoreCondition then
-		return true
-	end
-	local hpCur, hpMax, apCur = getHpAp()
-	local kind = attempt.entry and attempt.entry.kind
-	local cat = kindCategory(kind)
-	if cat == "heal" or cat == "hot" or cat == "shield" then
-		if hpMax <= 0 then
-			return false
-		end
-		-- Still need healing if any meaningful deficit remains.
-		return (hpMax - hpCur) > (hpMax * 0.03)
-	elseif cat == "ap" then
-		return apCur < ((GameData.Player.actionPoints and GameData.Player.actionPoints.maximum) or 300) * 0.95
-	end
-	return true
-end
-
-local function resolveReadyEntry(want)
-	if not want then
-		return nil
-	end
-	local filter = { [want.kind] = true }
-	local ready = readyCandidates(filter)
-	local entry = nil
-	for i = 1, #ready do
-		if ready[i].uniqueID == want.uniqueID or ready[i].slotNum == want.slotNum then
-			entry = ready[i]
-			break
-		end
-	end
-	if not entry then
-		entry = bestFit(ready, want.value or 0, true) or ready[1]
-	end
-	return entry
-end
-
-local function tryFireQueued()
-	if not m_queued or m_pending then
-		return
-	end
-	-- Require fully clear GCD; edge fires (~0.04 left) are rejected by the server.
-	if not gcdReadyToFire() then
-		return
-	end
-	if isPlayerDead() or hasRezIllness() or not contextAllows() then
-		logDecision("queue_drop", "dead/rez/context")
-		clearQueue()
-		return
-	end
-	if not conditionStillApplies(m_queued) then
-		logDecision("queue_drop", "condition no longer applies")
-		clearQueue()
-		return
-	end
-	local entry = resolveReadyEntry(m_queued.entry)
-	if not entry then
-		logDecision("queue_drop", "no ready candidate")
-		clearQueue()
-		return
-	end
-	local reason = m_queued.reason
-	local ignore = m_queued.ignoreCondition
-	clearQueue()
-	if fireSlot(entry) then
-		beginPending(entry, reason, ignore)
-		m_pending.fired = true
-		m_pending.refireCount = 0
-		-- Tiny slack only — full 1.5s arm on a rejected fire blocked retries vs ability spam.
-		armGcd(FIRE_GCD_SLACK)
-		-- Soft-lock siblings only for the confirm window (not a multi-second block).
-		armGroupCooldown(cooldownGroup(entry.kind), CONFIRM_TIMEOUT + 0.5, 0)
-	end
-end
-
-local function requeueAfterMiss(entry, reason, ignoreCondition)
-	if not entry or isPlayerDead() or hasRezIllness() or not contextAllows() then
-		return false
-	end
-	local fresh = resolveReadyEntry(entry)
-	if not fresh then
-		return false
-	end
-	local attempt = {
-		entry = fresh,
-		reason = reason or "retry",
-		ignoreCondition = ignoreCondition == true,
-	}
-	if not conditionStillApplies(attempt) and not ignoreCondition then
-		return false
-	end
-	queueUse(fresh, attempt.reason, attempt.ignoreCondition)
-	logDecision("requeue", formatCandidate(fresh))
-	return true
-end
-
-local function tickPending(elapsed)
-	if not m_pending then
-		return
-	end
-	m_pending.started = (m_pending.started or 0) + (elapsed or 0)
 	if isPlayerDead() then
 		logDecision("abort", "died while pending")
 		clearPending()
 		return
 	end
-	-- Once fired, keep waiting for engine CD even if HP briefly tops up.
-	local entry = m_pending.entry
-	local group = cooldownGroup(entry.kind)
+	pending.nextPoll = m_now + 0.05
+	local entry = pending.entry
+	local group = entry.cdGroup
 	local data = getInventoryData()
-	local item = data and data[entry.slotNum]
-	local cd, total = 0, 0
-	if item then
-		cd, total = getItemCooldownInfo(item)
+	-- A different item in the old slot is not evidence of a successful drink.
+	if data then
+		ensureCatalog(data)
 	end
-	-- Shared CD may land on a sibling item before the fired slot updates.
-	-- IMPORTANT: use engine CD only — soft-lock must not count as success.
-	if cd <= 0 and group then
-		local groupCd = engineGroupCooldownRemaining(group)
-		if groupCd > 0 then
-			cd = groupCd
-		end
-	end
-	if cd <= 0 then
-		-- Fired slot may have shifted; match uniqueID in live inventory.
-		-- Do not dirty/rebuild the catalog every pending frame.
-		local wantUid = tonumber(entry.uniqueID)
-		if wantUid and type(data) == "table" then
-			for _, itemData in pairs(data) do
-				if type(itemData) == "table" and tonumber(itemData.uniqueID) == wantUid then
-					local foundCd, foundTotal = getItemCooldownInfo(itemData)
-					if foundCd > 0 then
-						cd = foundCd
-						if foundTotal > 0 then
-							total = foundTotal
-						end
-						break
-					end
-				end
-			end
-		end
-	end
+	local cd = engineGroupCooldownRemaining(group, data)
 	if cd > 0 then
-		confirmPending(entry, group, cd, total, "engine_cd")
+		confirmPending(entry, group, cd)
 		return
 	end
 
-	local effectOk, effectHow = effectLooksSuccessful(m_pending)
-	if effectOk and not m_pending.effectLogged then
-		m_pending.effectLogged = true
-		m_pending.effectHow = effectHow
-		-- Do not confirm yet — external heals look identical. Wait for engine CD.
-		logDecision("effect_hint", string.format("%s %s", tostring(effectHow), formatCandidate(entry)))
+	if not pending.hint then
+		local _, hint = effectLooksSuccessful(pending)
+		pending.hint = hint
 	end
-
-	-- Extra grace after an effect hint for inventory CD to mirror.
-	local waitLimit = CONFIRM_TIMEOUT
-	if m_pending.effectLogged then
-		waitLimit = CONFIRM_TIMEOUT + 2.0
+	if m_now - pending.at < CONFIRM_TIMEOUT then
+		return
 	end
-
-	if m_pending.started >= waitLimit then
-		local refires = m_pending.refireCount or 0
-		-- Never refire after an effect hint — likely already landed; wait/abort instead of spam.
-		if (not m_pending.effectLogged) and refires < MAX_REFIRES then
-			if not gcdReadyToFire() then
-				-- Hold pending until GCD opens; do not abort.
-				return
-			end
-			m_pending.refireCount = refires + 1
-			m_pending.started = 0
-			m_pending.effectLogged = false
-			local hpCur, _, apCur = getHpAp()
-			local _, healNow = pressureTotals()
-			m_pending.hpAtFire = hpCur
-			m_pending.apAtFire = apCur
-			m_pending.healAtFire = healNow
-			logDecision("refire", string.format("n=%d %s", m_pending.refireCount, formatCandidate(entry)))
-			fireSlot(entry)
-			armGcd(FIRE_GCD_SLACK)
-			return
-		end
-
-		local hpCur, hpMax = getHpAp()
-		local dmg, healAmt = pressureTotals()
-		local critical = false
-		if hpMax and hpMax > 0 then
-			local deficit = hpMax - hpCur
-			local net = dmg - healAmt
-			critical = (net > 0 and hpCur <= net * 1.05)
-				or (deficit / hpMax >= 0.55 and net > 0)
-				or (deficit / hpMax >= 0.70)
-		end
-
-		if m_pending.effectLogged then
-			logDecision(
-				"abort",
-				string.format("effect without engine CD (%s)", tostring(m_pending.effectHow))
-			)
-			clearPending()
-			-- Likely used; short soft lock only — do not requeue into another fire storm.
-			if group then
-				armGroupCooldown(group, 2.0, 0)
-			end
-			return
-		end
-
-		logDecision("abort", "confirm timeout (no engine CD); will keep trying")
-		local reason = m_pending.reason
-		local ignore = m_pending.ignoreCondition or critical
-		clearPending()
-		-- Critical: no backoff. Otherwise tiny pause so we don't hot-loop SendUseItem.
-		if group then
-			local back = critical and ABORT_BACKOFF_CRITICAL or ABORT_BACKOFF
-			if back > 0 then
-				armGroupCooldown(group, back, 0)
-			elseif m_groupCdUntil[group] then
-				m_groupCdUntil[group] = nil
-			end
-		end
-		-- Immediately re-queue so the next GCD gap is used.
-		requeueAfterMiss(entry, reason, ignore)
+	-- HP gains can be external heals. Give only this family grace for a late
+	-- mirror. Never resend the old slot or let an AP miss hold up a heal.
+	if pending.hint then
+		armGroupCooldown(group, 2)
+	elseif m_misses[group] and m_now - m_misses[group] < 6 then
+		armGroupCooldown(group, 3)
+	else
+		m_misses[group] = m_now
 	end
+	logDecision("abort", "no cooldown: " .. (pending.hint or "timeout") .. " " .. formatCandidate(entry))
+	clearPending()
+	m_nextCheck = 0
 end
 
 ----------------------------------------------------------------
@@ -1568,257 +1283,70 @@ local function isCritical(hpCur, hpMax, dmg, heal)
 	local net = dmg - heal
 	local frac = deficit / hpMax
 	-- Would not survive another pressure window of net damage
-	if net > 0 and hpCur <= net * 1.05 then
+	if frac >= 0.20 and net > 0 and hpCur <= net * 1.05 then
 		return true
 	end
 	if frac >= 0.55 and net > 0 then
 		return true
 	end
-	if frac >= 0.70 then
+	if frac >= 0.60 then
 		return true
 	end
 	return false
 end
 
-local function externalHealsCover(dmg, heal)
-	if dmg <= 0 then
-		return heal > 0
+-- Reserve the three-minute heal family for a real deficit. A burst can
+-- justify acting earlier, but only while damage is fresh and outpacing heals.
+local function hpNeed(critical, conserve, dmg, heal, missing, maxHp)
+	local lastHit = m_pressure.dmg[#m_pressure.dmg]
+	local underAttack = lastHit ~= nil and m_now - lastHit.t <= RECENT_HIT_WINDOW
+	if critical then
+		return "critical", underAttack
 	end
-	return heal >= dmg * 0.85
-end
-
-local function describeHpBlockers(critical, damageHeavy)
-	local healCd = liveGroupCooldownRemaining("HEAL_STANDARD")
-	local healRvrCd = liveGroupCooldownRemaining("HEAL_RVR")
-	local shieldCd = liveGroupCooldownRemaining("SHIELD")
-	local nHeal = #readyCandidates({ [KIND_HEAL] = true, [KIND_HEAL_RVR] = true })
-	local nHot = #readyCandidates({ [KIND_HOT] = true })
-	local nShield = #readyCandidates({ [KIND_SHIELD] = true })
-	return string.format(
-		"crit=%s heavy=%s ready heal=%d hot=%d shield=%d | cd heal=%.0f healRvr=%.0f shield=%.0f",
-		tostring(critical),
-		tostring(damageHeavy),
-		nHeal,
-		nHot,
-		nShield,
-		healCd,
-		healRvrCd,
-		shieldCd
-	)
-end
-
--- Baseline GCD tiers: combat HP pots beat AP. Heal vs Shield is value-based below.
-local function potionPriority(kind)
-	local cat = kindCategory(kind)
-	if cat == "heal" or cat == "shield" then
-		return 40
-	elseif cat == "hot" then
-		return 20
-	elseif cat == "ap" then
-		return 10
-	end
-	return 0
-end
-
--- Shield does not raise current HP. Prefer it when absorb competes with the heal
--- and we are taking damage — unless another burst would kill us without raw HP.
-local function preferShieldOverHeal(shield, healPick, hpCur, hpDeficit, dmg, critical)
-	if not shield then
-		return false
-	end
-	if not healPick then
-		return true
-	end
-	local sVal = tonumber(shield.value) or 0
-	local hVal = tonumber(healPick.value) or 0
-	if sVal <= 0 then
-		return false
-	end
-	if critical and dmg > 0 and hpCur <= (dmg * 1.1) then
-		return false
-	end
-	if dmg <= 0 and not critical then
-		return false
-	end
-	if sVal >= hVal then
-		return true
-	end
-	-- Big shield relative to the hole / incoming pressure.
-	if sVal >= hpDeficit * 0.85 and sVal >= hVal * 0.7 then
-		return true
-	end
-	if dmg > 0 and sVal >= dmg * 0.9 and sVal >= hVal * 0.75 then
-		return true
-	end
-	return false
-end
-
-local function recentHpConfirm(maxAge)
-	local last = m_lastHpConfirm
-	if not last or not last.at then
+	if conserve or missing < maxHp * 0.25 then
 		return nil
 	end
-	if (nowTime() - last.at) > (tonumber(maxAge) or (GCD_LENGTH * 2.5)) then
+	if m_lastHpConfirm and m_now - m_lastHpConfirm < PRESSURE_WINDOW
+		and (not underAttack or lastHit.t <= m_lastHpConfirm) then
 		return nil
 	end
-	return last
-end
-
-local function pickHpAction(critical, conserveOnlyCritical, dmg, heal, hpDeficit, hpMax)
-	if conserveOnlyCritical and not critical then
-		return nil
+	local net = dmg - heal
+	if underAttack and net >= maxHp * 0.12 then
+		return "burst", true
 	end
-	if not critical and externalHealsCover(dmg, heal) then
-		return nil
+	if missing >= maxHp * 0.45 and (heal < maxHp * 0.05 or net >= maxHp * 0.05) then
+		return "low", underAttack
 	end
-	-- Keep in sync with conditionStillApplies (~3% stay-alive floor).
-	if hpDeficit <= (hpMax * 0.03) then
-		return nil
-	end
-
-	local damageHeavy = (dmg > (heal + (hpMax * 0.08))) or (dmg > (hpMax * 0.12))
-	-- Instant crafted heal shares CD with HoT — only spend that family on a real hole.
-	-- Currency HEAL_RVR is a separate CD and can pair with HoT (or a crafted heal).
-	local deepHole = critical or (hpDeficit >= (hpMax * 0.18))
-	local hpCur = hpMax - hpDeficit
-	local lastHp = recentHpConfirm()
-	local chainCombo = lastHp ~= nil and (critical or damageHeavy or dmg > 0)
-
-	local function tryHeal(preferAtLeast, kinds)
-		local heals = readyCandidates(kinds or { [KIND_HEAL] = true, [KIND_HEAL_RVR] = true })
-		return bestFit(heals, hpDeficit, preferAtLeast == true)
-	end
-	local function tryHot(preferFast, allowSmallHole)
-		local hots = readyCandidates({ [KIND_HOT] = true })
-		local pick = bestFitHot(hots, hpDeficit, preferFast == true)
-		if not pick then
-			return nil
-		end
-		-- Avoid dumping a huge HoT into a tiny scratch — unless chaining after a
-		-- cross-family heal while still under pressure.
-		if not allowSmallHole
-			and (pick.value or 0) > hpDeficit * 4
-			and hpDeficit < (hpMax * 0.1)
-		then
-			return nil
-		end
-		return pick
-	end
-	local function tryShield(preferAtLeast)
-		local shields = readyCandidates({ [KIND_SHIELD] = true })
-		return bestFit(shields, math.max(dmg, hpDeficit * 0.5), preferAtLeast == true)
-	end
-
-	-- Cross-family follow-up right after a confirm (Heal_RVR↔HoT, Heal↔Heal_RVR, …).
-	if chainCombo then
-		local g = lastHp.group
-		if g == "HEAL_RVR" then
-			-- Currency instant landed → prefer crafted HoT next (Heal+HoT combo).
-			-- Fall back to crafted instant if HoT unavailable.
-			local hotPick = tryHot(true, true)
-			if hotPick and (critical or damageHeavy or hpDeficit >= (hpMax * 0.05)) then
-				return hotPick, "hot_chain"
-			end
-			local craftedHeal = tryHeal(true, { [KIND_HEAL] = true })
-			if craftedHeal and (deepHole or hpDeficit >= (hpMax * 0.10)) then
-				return craftedHeal, "heal_chain"
-			end
-		elseif g == "HEAL_STANDARD" then
-			-- Crafted Heal or HoT landed → currency heal still free.
-			local rvrHeal = tryHeal(true, { [KIND_HEAL_RVR] = true })
-			if rvrHeal and (deepHole or hpDeficit >= (hpMax * 0.08) or critical) then
-				return rvrHeal, "heal_rvr_chain"
-			end
-			if lastHp.kind == KIND_HEAL then
-				local hotPick = tryHot(true, true)
-				-- HoT shares CD with crafted heal — only available if we somehow
-				-- confirmed heal without locking (shouldn't); keep for completeness.
-				if hotPick then
-					return hotPick, "hot_chain"
-				end
-			end
-		elseif g == "SHIELD" then
-			local healPick = tryHeal(true)
-			if healPick and (deepHole or hpDeficit >= (hpMax * 0.10)) then
-				return healPick, "heal_chain"
-			end
-			local hotPick = tryHot(true, true)
-			if hotPick and (critical or damageHeavy) then
-				return hotPick, "hot_chain"
-			end
-		end
-	end
-
-	-- Under pressure: compare Heal vs Shield by value, then HoT.
-	-- Prefer currency heal when both heal families are up so crafted HoT can chain after.
-	if critical or damageHeavy then
-		local healPick = nil
-		if deepHole or hpDeficit >= (hpMax * 0.12) then
-			local rvrHeal = tryHeal(true, { [KIND_HEAL_RVR] = true })
-			local craftedHeal = tryHeal(true, { [KIND_HEAL] = true })
-			local hotReady = #readyCandidates({ [KIND_HOT] = true }) > 0
-			if rvrHeal and hotReady then
-				-- Heal_RVR + HoT is the only Heal+HoT combo (separate CDs).
-				healPick = rvrHeal
-			elseif rvrHeal and craftedHeal then
-				local both = { rvrHeal, craftedHeal }
-				healPick = bestFit(both, hpDeficit, true)
-			else
-				healPick = rvrHeal or craftedHeal
-			end
-		end
-		local shieldPick = nil
-		if dmg > 0 or critical then
-			shieldPick = tryShield(true)
-		end
-		if preferShieldOverHeal(shieldPick, healPick, hpCur, hpDeficit, dmg, critical) then
-			return shieldPick, "shield"
-		end
-		if healPick then
-			return healPick, "heal"
-		end
-		if shieldPick then
-			return shieldPick, "shield"
-		end
-		local hotPick = tryHot(true)
-		if hotPick then
-			return hotPick, "hot"
-		end
-		return nil
-	end
-
-	-- Calm path: Shield (if absorbing hits) → HoT → Heal.
-	local pick
-	if dmg > 0 then
-		local shieldPick = tryShield(false)
-		local healPick = nil
-		if hpDeficit >= (hpMax * 0.12) then
-			healPick = tryHeal(false)
-		end
-		if preferShieldOverHeal(shieldPick, healPick, hpCur, hpDeficit, dmg, false) then
-			return shieldPick, "shield"
-		end
-		if shieldPick and not healPick then
-			return shieldPick, "shield"
-		end
-	end
-	pick = tryHot(false)
-	if pick then
-		return pick, "hot"
-	end
-	if hpDeficit >= (hpMax * 0.12) or damageHeavy then
-		pick = tryHeal(false)
-		if pick then
-			return pick, "heal"
-		end
-	end
-	if dmg > 0 then
-		pick = tryShield(false)
-		if pick then
-			return pick, "shield"
-		end
+	if underAttack and missing >= maxHp * 0.35 and net >= maxHp * 0.05 then
+		return "sustained", true
 	end
 	return nil
+end
+
+local function pickHpAction(ready, need, underAttack, deficit, dmg)
+	local heals, hots, shields = {}, {}, {}
+	for i = 1, #ready do
+		local e = ready[i]
+		local cat = kindCategory(e.kind)
+		if cat == "heal" then
+			heals[#heals + 1] = e
+		elseif cat == "hot" then
+			hots[#hots + 1] = e
+		elseif cat == "shield" and underAttack then
+			shields[#shields + 1] = e
+		end
+	end
+	local urgent = need == "critical" or need == "burst"
+	local instant = bestFit(heals, deficit, urgent)
+	local shield = bestFit(shields, dmg, true)
+	local hot = bestFitHot(hots, deficit, urgent)
+	if need == "sustained" and hot then
+		return hot
+	end
+	if need == "burst" and shield and (not instant or shield.value >= instant.value) then
+		return shield
+	end
+	return instant or shield or hot
 end
 
 local function hasRecentApFail()
@@ -1827,251 +1355,111 @@ local function hasRecentApFail()
 end
 
 local function noteApAbilityFail(msg)
-	-- Sticky window so a single fail can drive an AP pot even if AP did not drop.
 	m_apFailUntil = nowTime() + PRESSURE_WINDOW
-	-- Synthetic spend pressure (~1/3 bar) so best-fit sees demand.
-	local _, _, _, apMax = getHpAp()
-	pushSample(m_pressure.apSpend, math.max(40, (apMax or 300) * 0.33))
 	logDecision("ap_fail", msg or "ability error: low AP")
 end
 
-local function pickApAction(apDeficit, apSpend, apMax, force, hpCritical, hpDeficit, hpMax)
-	local apFail = hasRecentApFail()
-	apMax = math.max(1, tonumber(apMax) or 300)
-	apDeficit = math.max(0, tonumber(apDeficit) or 0)
-	local missing = apDeficit / apMax
-	local remaining = 1 - missing
-	if not force then
-		-- Conservative: only when abilities are failing / AP is essentially empty.
-		-- Flee passes force=true and bypasses this.
-		if apFail then
-			-- Recent "not enough AP" reject — still ignore if the bar is mostly full.
-			if remaining > 0.35 then
-				return nil
-			end
-		else
-			-- No ability reject: only pot when AP is nearly gone (< ~15% left).
-			if remaining > 0.15 then
-				return nil
-			end
-		end
-		-- Never spend the GCD on AP while dying unless AP is empty enough to matter.
-		if hpCritical and remaining > 0.20 then
+local function apNeed(s, apCur, apMax, spent)
+	if s.useAp == false or apMax <= 0 or apCur < 0 then
+		return nil
+	end
+	if m_fleeAt and s.fleeOverride ~= false then
+		if m_now < m_fleeAt then
 			return nil
 		end
-		if hpMax and hpDeficit and hpDeficit >= (hpMax * 0.22) and remaining > 0.20 then
-			return nil
+		if m_now - m_fleeAt <= PRESSURE_WINDOW and apCur <= apMax * 0.35 then
+			return "flee"
 		end
+		m_fleeAt = nil
 	end
-	local pots = readyCandidates({ [KIND_AP] = true, [KIND_AP_RVR] = true })
-	local need = apDeficit
-	if apFail and need < (apMax * 0.5) then
-		need = math.max(need, apMax * 0.5)
+	if apCur > apMax * 0.35 then
+		m_apFailUntil = 0
+		return nil
 	end
-	return bestFit(pots, need, true)
+	if hasRecentApFail() then
+		return "ap_fail"
+	end
+	if apCur <= apMax * 0.15 and spent > 0 then
+		return "ap"
+	end
+	return nil
 end
 
+-- Queue a check, never an item. Coalesce events until OnUpdate, when the HP,
+-- combat text and bag updates for the frame are available together.
 function AP.CheckAndUse()
-	if not isFeatureEnabled() then
-		return
-	end
-	local s = getSettings()
-	if s.combatOnly ~= false then
-		if not (GameData and GameData.Player and GameData.Player.inCombat) then
-			return
-		end
-	end
-	if isPlayerDead() then
-		return
-	end
-	if hasRezIllness() then
-		logDecision("skip", "rez illness")
-		return
-	end
-	if not contextAllows() then
-		return
-	end
-	if m_pending then
-		return
-	end
-	if m_fleeState then
-		return -- Flee owns AP path while active
-	end
+	m_nextCheck = 0
+end
 
-	CustomUI.Perf.Begin("AP.Check")
+local function decide()
+	local s = getSettings()
+	if isPlayerDead() or (s.combatOnly ~= false and not GameData.Player.inCombat)
+		or not contextAllows() or hasRezIllness() then
+		m_fleeAt = nil
+		return
+	end
 	local hpCur, hpMax, apCur, apMax = getHpAp()
 	if hpMax <= 0 then
-		CustomUI.Perf.End("AP.Check")
 		return
 	end
 	local dmg, heal, apSpend = pressureTotals()
 	local hpDeficit = hpMax - hpCur
-	local apDeficit = apMax - apCur
 	local critical = isCritical(hpCur, hpMax, dmg, heal)
-	local conserve = false
-	if not isRvrContext() and s.pveConserveWithHealer ~= false and groupHasHealer() then
-		conserve = true
-	end
-	local apFail = hasRecentApFail()
-	local damageHeavy = (dmg > (heal + (hpMax * 0.08))) or (dmg > (hpMax * 0.12))
-
-	-- While waiting on GCD: upgrade the queue, but do not bounce Heal↔HoT every tick.
-	if m_queued then
-		local qEntry = m_queued.entry
-		local qCat = kindCategory(qEntry and qEntry.kind)
-		local hpPick, hpWhy = pickHpAction(critical, conserve, dmg, heal, hpDeficit, hpMax)
-		if hpPick then
-			local newCat = kindCategory(hpPick.kind)
-			local qVal = tonumber(qEntry.value) or 0
-			local nVal = tonumber(hpPick.value) or 0
-			local same = (hpPick.uniqueID == qEntry.uniqueID) and (hpPick.kind == qEntry.kind)
-			local replace = false
-			if same then
-				replace = nVal > qVal + 50
-			elseif qCat == "ap" then
-				-- AP always yields to any HP pot.
-				replace = true
-			elseif qCat == newCat then
-				-- Same family: only a clearly stronger pot.
-				replace = nVal > qVal + 50
-			elseif qCat == "hot" and newCat == "heal" then
-				-- Escalate HoT → Heal only under real pressure.
-				local deepHole = hpMax > 0 and hpDeficit >= (hpMax * 0.18)
-				replace = critical or damageHeavy or deepHole
-			elseif qCat == "heal" and newCat == "hot" then
-				-- Stick with the heal commit; do not bounce back to HoT.
-				replace = false
-			elseif qCat == "shield" or newCat == "shield" then
-				replace = critical or damageHeavy or nVal > qVal + 50
-			end
-			if replace then
-				logDecision(
-					"queue_preempt",
-					string.format(
-						"why=%s from=%s to=%s",
-						tostring(hpWhy),
-						formatCandidate(qEntry),
-						formatCandidate(hpPick)
-					)
-				)
-				m_queued.entry = hpPick
-				m_queued.reason = hpWhy or m_queued.reason
-				m_queued.ignoreCondition = critical == true
-			end
-		end
-		CustomUI.Perf.End("AP.Check")
+	local conserve = not isRvrContext() and s.pveConserveWithHealer ~= false and groupHasHealer()
+	local hpReason, underAttack = hpNeed(critical, conserve, dmg, heal, hpDeficit, hpMax)
+	local apReason = apNeed(s, apCur, apMax, apSpend)
+	if not hpReason and not apReason then
 		return
 	end
 
-	local nowEval = nowTime()
-	if (nowEval - (m_lastEvalLogAt or 0)) >= 0.5
-		or dmg > 0 or apSpend > 0 or apFail or critical
-	then
-		m_lastEvalLogAt = nowEval
-		logDecision(
-			"eval",
-			string.format(
-				"hp=%d/%d def=%d dmg=%.0f heal=%.0f crit=%s conserve=%s | ap=%d/%d def=%d spend=%.0f apFail=%s gcd=%.2f",
-				hpCur, hpMax, hpDeficit, dmg, heal, tostring(critical), tostring(conserve),
-				apCur, apMax, apDeficit, apSpend, tostring(apFail), m_gcdRemaining
-			)
-		)
+	-- A cast can start before its event arrives. Never fire at the trailing
+	-- edge of a GCD; retry the decision on the first fully clear frame.
+	syncGcdFromHotbar()
+	if m_gcdRemaining > 0 then
+		m_nextCheck = 0
+		return
 	end
-
-	local pick, why = pickHpAction(critical, conserve, dmg, heal, hpDeficit, hpMax)
+	local data = getInventoryData()
+	if not data then
+		return
+	end
+	local ready, blocked = readyCandidates(nil, data)
+	local pick = hpReason and pickHpAction(ready, hpReason, underAttack, hpDeficit, dmg)
 	if pick then
-		logDecision("select_hp", string.format("why=%s %s", tostring(why), formatCandidate(pick)))
-		-- Critical: ignore brief HP tops so we do not drop the queue mid-GCD wait.
-		queueUse(pick, why or "hp", critical == true)
-		tryFireQueued()
-		CustomUI.Perf.End("AP.Check")
+		fireSlot(pick, hpReason, data)
 		return
 	end
-
-	local apPick = pickApAction(apDeficit, apSpend, apMax, false, critical, hpDeficit, hpMax)
-	if apPick then
-		logDecision(
-			"select_ap",
-			string.format(
-				"missing=%.0f%% spend=%.0f %s",
-				(apMax > 0) and (apDeficit * 100 / apMax) or 0,
-				apSpend,
-				formatCandidate(apPick)
-			)
-		)
-		queueUse(apPick, apFail and "ap_fail" or "ap", false)
-		tryFireQueued()
-	elseif critical or damageHeavy or dmg > 0 or heal > 0 or apSpend > 0 or apFail
-		or hpDeficit > (hpMax * 0.05) or apDeficit > (apMax * 0.15)
-	then
-		if critical or damageHeavy or hpDeficit > (hpMax * 0.10) then
-			logDecision("idle", describeHpBlockers(critical, damageHeavy))
-		else
-			logDecision("idle", "no pot selected")
-		end
-	end
-	CustomUI.Perf.End("AP.Check")
-end
-
-----------------------------------------------------------------
--- Flee
-----------------------------------------------------------------
-local function resetFlee()
-	m_fleeState = nil
-	m_fleeTimer = 0
-	m_fleeInitialAp = 0
-end
-
-local function attemptFleeAp()
-	local pick = pickApAction(9999, 9999, 300, true)
-	if not pick then
-		return false
-	end
-	queueUse(pick, "flee", true)
-	tryFireQueued()
-	return m_queued ~= nil or m_pending ~= nil
-end
-
-local function tickFlee(elapsed)
-	if not m_fleeState then
-		return
-	end
-	m_fleeTimer = m_fleeTimer - (elapsed or 0)
-	if m_fleeState == "triggered" then
-		if m_fleeTimer <= 0 then
-			m_fleeState = "arming"
-			m_fleeTimer = GCD_LENGTH
-		end
-	elseif m_fleeState == "arming" then
-		if m_fleeTimer <= 0 then
-			m_fleeState = "monitoring"
-			local _, _, apCur = getHpAp()
-			m_fleeInitialAp = apCur
-			if not attemptFleeAp() then
-				resetFlee()
-			else
-				m_fleeTimer = 0.5
+	if apReason and (not critical or apReason == "ap_fail" or apReason == "flee") then
+		local pots = {}
+		for i = 1, #ready do
+			if kindCategory(ready[i].kind) == "ap" then
+				pots[#pots + 1] = ready[i]
 			end
 		end
-	elseif m_fleeState == "monitoring" then
-		if m_fleeTimer <= 0 then
-			local _, _, apCur = getHpAp()
-			if apCur > m_fleeInitialAp then
-				resetFlee()
-			else
-				-- Try again once more if GCD ready and no pending
-				if not m_pending and gcdReady() then
-					if not attemptFleeAp() then
-						resetFlee()
-					else
-						m_fleeTimer = 0.5
-					end
-				else
-					resetFlee()
-				end
-			end
+		pick = bestFit(pots, apMax - apCur, true)
+		if pick then
+			-- Keep the original short deadline until confirmed, not just sent.
+			fireSlot(pick, apReason, data)
+			return
 		end
 	end
+	if s.decisionLog and m_now - m_lastEvalLogAt >= 0.5 then
+		m_lastEvalLogAt = m_now
+		local cooldowns = {}
+		for group, remaining in pairs(blocked) do
+			cooldowns[#cooldowns + 1] = string.format("%s:%.1f", group, remaining)
+		end
+		logDecision("idle", string.format("why=%s hp=%d/%d dmg=%.0f heal=%.0f ap=%d/%d ready=%d blocked=%s",
+			hpReason or apReason, hpCur, hpMax, dmg, heal, apCur, apMax, #ready, table.concat(cooldowns, ",")))
+	end
+end
+
+local function resetPressure()
+	m_fleeAt = nil
+	m_apFailUntil = 0
+	m_lastAp = nil
+	m_lastHpConfirm = nil
+	m_pressure = { dmg = {}, heal = {}, apSpend = {} }
 end
 
 ----------------------------------------------------------------
@@ -2103,6 +1491,7 @@ function AP.OnCombatEvent(hitTargetObjectNumber, hitAmount, textType, abilityId)
 	else
 		pushSample(m_pressure.dmg, -amt)
 	end
+	AP.CheckAndUse()
 end
 
 function AP.OnBeginCast(abilityId)
@@ -2115,17 +1504,14 @@ function AP.OnBeginCast(abilityId)
 		return
 	end
 	local s = getSettings()
-	if s.fleeOverride == false and s.useAp == false then
+	if s.fleeOverride == false or s.useAp == false then
 		return
 	end
 	if not contextAllows() then
 		return
 	end
-	if not m_fleeState then
-		m_fleeState = "triggered"
-		m_fleeTimer = 0.5
-		logDecision("flee", "cast detected; arming AP sequence")
-	end
+	m_fleeAt = m_now + 0.5 + GCD_LENGTH
+	logDecision("flee", "cast detected; recheck AP after GCD")
 end
 
 local function chatTextLooksLikeLowAp(text)
@@ -2134,13 +1520,11 @@ local function chatTextLooksLikeLowAp(text)
 		return false
 	end
 	-- English ability-error lines when a cast is rejected for AP.
-	if string.find(text, "action point", 1, true) then
-		return true
-	end
-	if string.find(text, "not enough ap", 1, true) then
-		return true
-	end
-	return false
+	return string.find(text, "not enough ap", 1, true) ~= nil
+		or (string.find(text, "action point", 1, true) ~= nil
+			and (string.find(text, "not enough", 1, true) ~= nil
+				or string.find(text, "insufficient", 1, true) ~= nil
+				or string.find(text, "not have enough", 1, true) ~= nil))
 end
 
 function AP.OnChatTextArrived()
@@ -2153,7 +1537,7 @@ function AP.OnChatTextArrived()
 	end
 	local filters = SystemData and SystemData.ChatLogFilters
 	local errType = filters and filters.ABILITY_ERROR
-	if errType ~= nil and cd.type ~= errType then
+	if errType == nil or cd.type ~= errType then
 		return
 	end
 	if not chatTextLooksLikeLowAp(cd.text) then
@@ -2164,11 +1548,19 @@ function AP.OnChatTextArrived()
 end
 
 function AP.OnHpUpdated()
+	if isPlayerDead() then
+		resetPressure()
+		clearPending()
+	end
 	AP.CheckAndUse()
 end
 
 function AP.OnApUpdated()
-	local _, _, apCur = getHpAp()
+	local _, _, apCur, apMax = getHpAp()
+	if apMax <= 0 then
+		m_lastAp = nil
+		return
+	end
 	if m_lastAp ~= nil and apCur < m_lastAp then
 		pushSample(m_pressure.apSpend, m_lastAp - apCur)
 	end
@@ -2178,18 +1570,21 @@ end
 
 function AP.OnCombatFlag()
 	if not (GameData and GameData.Player and GameData.Player.inCombat) then
-		resetFlee()
-		clearQueue()
+		resetPressure()
 	end
+	local _, _, apCur = getHpAp()
+	m_lastAp = apCur
 	AP.CheckAndUse()
 end
 
 function AP.OnEffectsUpdated()
 	m_rezDirty = true
+	AP.CheckAndUse()
 end
 
 function AP.OnInventoryUpdated()
 	m_catalogDirty = true
+	AP.CheckAndUse()
 end
 
 function AP.OnGroupUpdated()
@@ -2201,6 +1596,7 @@ function AP.OnUpdate(timePassed)
 	if type(timePassed) ~= "number" then
 		timePassed = 0
 	end
+	m_now = m_now + timePassed
 	tickAlert(timePassed)
 	if m_gcdRemaining > 0 then
 		m_gcdRemaining = m_gcdRemaining - timePassed
@@ -2237,38 +1633,12 @@ function AP.OnUpdate(timePassed)
 	if not isFeatureEnabled() then
 		return
 	end
-	-- Hotbar GCD sampling is 20 pcalls; skip it when AutoPotion cannot act.
-	local s = getSettings()
-	local inCombat = GameData and GameData.Player and GameData.Player.inCombat
-	if inCombat or s.combatOnly == false or m_pending ~= nil or m_queued ~= nil or m_fleeState ~= nil then
-		syncGcdFromHotbar()
-	end
-	local gcdClearNow = gcdReadyToFire()
-	local gcdJustCleared = gcdClearNow and not m_gcdReadyPrev
-	m_gcdReadyPrev = gcdClearNow
-
-	tickPending(timePassed)
-	tickFlee(timePassed)
-	-- Fire on the first clear frame to beat the next ability keypress when possible.
-	tryFireQueued()
-	if gcdJustCleared and m_queued then
-		tryFireQueued()
-	end
-
-	-- Keep deciding every frame while hurt / queued so we do not wait on HP events.
-	if not m_pending then
-		local now = nowTime()
-		local hpCur, hpMax = getHpAp()
-		local deficit = (hpMax or 0) > 0 and ((hpMax or 0) - (hpCur or 0)) or 0
-		local urgent = m_queued ~= nil or deficit > ((hpMax or 0) * 0.08)
-		if urgent and (now - (m_lastAggressiveCheckAt or 0)) >= 0.05 then
-			m_lastAggressiveCheckAt = now
-			if not m_queued then
-				AP.CheckAndUse()
-			else
-				tryFireQueued()
-			end
-		end
+	tickPending()
+	if not m_pending and m_gcdRemaining <= 0 and m_now >= m_nextCheck then
+		m_nextCheck = m_now + CHECK_INTERVAL
+		CustomUI.Perf.Begin("AP.Check")
+		decide()
+		CustomUI.Perf.End("AP.Check")
 	end
 end
 
@@ -2344,6 +1714,9 @@ end
 
 function AP.Enable()
 	AP.RegisterHandlers()
+	local _, _, apCur = getHpAp()
+	m_lastAp = apCur
+	m_nextCheck = 0
 	m_catalogDirty = true
 	m_groupHealerDirty = true
 	m_rezDirty = true
@@ -2353,9 +1726,12 @@ end
 
 function AP.Disable()
 	AP.UnregisterHandlers()
-	clearQueue()
 	clearPending()
-	resetFlee()
+	resetPressure()
+	m_misses = {}
+	m_groupCdUntil = {}
+	m_recentPotionAbilityIds = {}
+	m_gcdRemaining = 0
 	stopAlert()
 end
 
@@ -2394,6 +1770,8 @@ function AP.DebugSnapshot()
 			soft[tostring(group)] = math.floor(left * 10 + 0.5) / 10
 		end
 	end
+	-- Read only already classified slots; never run GetAbilityDesc in /script.
+	local engineCd = engineGroupCooldownRemaining("HEAL_STANDARD", getInventoryData())
 	return {
 		enabled = isFeatureEnabled(),
 		rvr = isRvrContext(),
@@ -2408,11 +1786,11 @@ function AP.DebugSnapshot()
 		ap = apCur,
 		apMax = apMax,
 		healer = groupHasHealer(),
-		queued = m_queued and m_queued.entry and m_queued.entry.kind or nil,
+		nextCheck = math.max(0, m_nextCheck - m_now),
 		pending = m_pending and true or false,
 		softCd = soft,
-		liveHealCd = liveGroupCooldownRemaining("HEAL_STANDARD"),
-		engineHealCd = engineGroupCooldownRemaining("HEAL_STANDARD"),
+		liveHealCd = math.max(softGroupRemaining("HEAL_STANDARD"), engineCd),
+		engineHealCd = engineCd,
 		catalog = sample,
 		catalogN = #m_catalog,
 		catalogDirty = m_catalogDirty and true or false,
@@ -2708,44 +2086,9 @@ runDebugCdSelectProbe = function()
 		)
 	)
 
-	-- Combo preference: with HoT + both heal families free, pressure path should
-	-- prefer HEAL_RVR so HoT can chain (crafted heal shares HoT's CD).
-	m_groupCdUntil = {}
-	m_lastHpConfirm = nil
-	local _, _, _, hpMax = getHpAp()
-	hpMax = math.max(1, hpMax or 8000)
-	local pressureDef = math.floor(hpMax * 0.25)
-	local firstPick, firstWhy = pickHpAction(true, false, hpMax * 0.2, 0, pressureDef, hpMax)
-	probeLog(
-		"probe_combo_first",
-		string.format(
-			"why=%s pick=%s@%s kind=%s",
-			tostring(firstWhy),
-			firstPick and narrowString(firstPick.name) or "nil",
-			firstPick and tostring(firstPick.value) or "-",
-			firstPick and tostring(firstPick.kind) or "-"
-		)
-	)
-	if firstPick and firstPick.kind == KIND_HEAL_RVR then
-		m_lastHpConfirm = { kind = firstPick.kind, group = "HEAL_RVR", at = nowTime() }
-		m_groupCdUntil = { HEAL_RVR = nowTime() + 120 }
-		-- Simulate remaining hole after a partial heal.
-		local remain = math.max(math.floor(hpMax * 0.08), pressureDef - (tonumber(firstPick.value) or 0))
-		local secondPick, secondWhy = pickHpAction(true, false, hpMax * 0.15, 0, remain, hpMax)
-		probeLog(
-			"probe_combo_second",
-			string.format(
-				"why=%s pick=%s@%s kind=%s remain=%d",
-				tostring(secondWhy),
-				secondPick and narrowString(secondPick.name) or "nil",
-				secondPick and tostring(secondPick.value) or "-",
-				secondPick and tostring(secondPick.kind) or "-",
-				remain
-			)
-		)
-	end
-
 	m_groupCdUntil = savedSoft
-	m_lastHpConfirm = nil
+	local _, hpMax = getHpAp()
+	local pick = pickHpAction(readyCandidates(), "critical", true, hpMax * 0.65, hpMax * 0.2)
+	probeLog("probe_critical", formatCandidate(pick))
 	AP._lastCdSelectProbe = table.concat(chunks, " || ")
 end

@@ -12,8 +12,9 @@
 -- GetEpochTime() is the wall clock (not GetGameTime, which resets on reload).
 -- Crash gap: Arm writes baselines and session start. Mid-session XP/renown
 -- updates stay in memory. On restore, ApplySample credits live bars against
--- those saved baselines. Elapsed time since lastSeen is added to elapsedBase
--- so Per hour stays accurate after a crash, including a crash after /reloadui.
+-- those saved baselines. When that catch-up actually credits XP/RP, the clamped
+-- wall-clock gap since lastSeen is added to elapsedBase so Per hour stays
+-- accurate after a crash, including a crash after /reloadui.
 -- ModulesSaveSettings walks every loaded module, so XP/renown must not call it.
 ----------------------------------------------------------------
 
@@ -465,10 +466,12 @@ local function TryRestore()
 
     -- Persist writes elapsedBase and lastSeen together. Mid-session updates
     -- stay in memory, so a crash leaves the last flushed snapshot on disk.
-    -- Catch-up then credits XP/RP gained since that snapshot. Add the clamped
-    -- wall-clock gap so elapsed matches that credit. A normal /reloadui only
-    -- adds the short reload gap; it does not recount time already in elapsedBase.
-    if lastSeen ~= nil and wall ~= nil then
+    -- Only add the clamped wall-clock gap when ApplySample actually credited
+    -- catch-up XP/RP. That keeps Per hour accurate after a crash, including a
+    -- crash after /reloadui, and avoids diluting rates when nothing was credited.
+    -- A normal /reloadui with no catch-up credit leaves elapsedBase unchanged.
+    local catchUpGained = (m_xp.sessionGained > xpGained) or (m_rp.sessionGained > rpGained)
+    if catchUpGained and lastSeen ~= nil and wall ~= nil then
         local estimated = wall - lastSeen
         if estimated < 0 then
             estimated = 0

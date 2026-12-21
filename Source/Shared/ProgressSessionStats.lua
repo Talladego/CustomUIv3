@@ -10,8 +10,10 @@
 --     unless wall-clock gap since lastSeenEpoch exceeds SESSION_GAP (stale).
 --   /reload -> Persist + flush; same session continues.
 -- GetEpochTime() is the wall clock (not GetGameTime, which resets on reload).
--- Crash gap: persist last earned/needed/rank baselines; on restore ApplySample
--- against live bars to credit RP/XP gained after the last disk flush.
+-- Crash gap: Arm writes baselines and session start. Mid-session XP/renown
+-- updates stay in memory. On restore, ApplySample credits live bars against
+-- those saved baselines. ModulesSaveSettings walks every loaded module, so
+-- XP/renown must not call it.
 ----------------------------------------------------------------
 
 if not CustomUI then
@@ -301,10 +303,9 @@ local function SnapshotRates(bucket)
 end
 
 local m_persistDirty = false
-local m_lastDiskFlush = 0
-local c_DISK_FLUSH_SECONDS = 60
--- After a crash/gap, continue only if last persist was within this window.
-local c_SESSION_GAP_SECONDS = 15 * 60
+-- Arm writes lastSeenEpoch. Mid-session updates do not flush to disk, so the
+-- crash window has to cover a long play session. Next-day login is still stale.
+local c_SESSION_GAP_SECONDS = 8 * 60 * 60
 
 local function WallClockSeconds()
     if type(GetEpochTime) == "function" then
@@ -321,7 +322,6 @@ local function FlushSettingsToDisk()
         return false
     end
     pcall(ModulesSaveSettings)
-    m_lastDiskFlush = NowSeconds()
     m_persistDirty = false
     return true
 end
@@ -371,11 +371,6 @@ local function PersistAndMaybeFlushDisk(forceDisk)
         return
     end
     if forceDisk then
-        FlushSettingsToDisk()
-        return
-    end
-    local now = NowSeconds()
-    if (now - (tonumber(m_lastDiskFlush) or 0)) >= c_DISK_FLUSH_SECONDS then
         FlushSettingsToDisk()
     end
 end
